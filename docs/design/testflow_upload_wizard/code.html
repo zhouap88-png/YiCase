@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+
+<html class="light" lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>TestFlow - SOW 分析向导</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "background": "#faf8ff",
+                        "outline-variant": "#c3c6d7",
+                        "primary-container": "#2563eb",
+                        "error": "#ba1a1a",
+                        "secondary-container": "#fd651e",
+                        "on-secondary-fixed": "#370e00",
+                        "secondary-fixed": "#ffdbce",
+                        "inverse-surface": "#2e3039",
+                        "on-primary-container": "#eeefff",
+                        "primary-fixed-dim": "#b4c5ff",
+                        "surface-dim": "#d9d9e5",
+                        "on-secondary-fixed-variant": "#7f2b00",
+                        "border-subtle": "#e5e7eb",
+                        "on-tertiary-fixed-variant": "#7d2d00",
+                        "on-tertiary": "#ffffff",
+                        "surface-container": "#ededf9",
+                        "on-primary-fixed": "#00174b",
+                        "inverse-on-surface": "#f0f0fb",
+                        "inverse-primary": "#b4c5ff",
+                        "surface-container-lowest": "#ffffff",
+                        "on-surface": "#191b23",
+                        "primary-fixed": "#dbe1ff",
+                        "on-error": "#ffffff",
+                        "on-tertiary-container": "#ffede6",
+                        "secondary": "#a73a00",
+                        "surface-container-low": "#f3f3fe",
+                        "on-secondary-container": "#571a00",
+                        "surface": "#faf8ff",
+                        "on-secondary": "#ffffff",
+                        "on-error-container": "#93000a",
+                        "on-tertiary-fixed": "#360f00",
+                        "bg-off-white": "#FAFAFA",
+                        "tertiary-fixed": "#ffdbcd",
+                        "tertiary-container": "#bc4800",
+                        "surface-variant": "#e1e2ed",
+                        "surface-container-highest": "#e1e2ed",
+                        "outline": "#737686",
+                        "success": "#16a34a",
+                        "error-container": "#ffdad6",
+                        "surface-container-high": "#e7e7f3",
+                        "on-surface-variant": "#434655",
+                        "surface-tint": "#0053db",
+                        "secondary-fixed-dim": "#ffb599",
+                        "ink": "#0f172a",
+                        "tertiary": "#943700",
+                        "primary": "#004ac6",
+                        "on-background": "#191b23",
+                        "tertiary-fixed-dim": "#ffb596",
+                        "surface-bright": "#faf8ff",
+                        "on-primary": "#ffffff",
+                        "on-primary-fixed-variant": "#003ea8",
+                        "gray-neutral": "#94a3b8"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "stack-md": "1.5rem",
+                        "margin-page": "4rem",
+                        "stack-xl": "3rem",
+                        "stack-sm": "0.75rem",
+                        "gutter": "1.5rem",
+                        "inset-card": "2rem"
+                    },
+                    "fontFamily": {
+                        "headline-lg": ["Inter"],
+                        "body-md": ["Inter"],
+                        "body-lg": ["Inter"],
+                        "body-sm": ["Inter"],
+                        "label-caps": ["Inter"],
+                        "headline-md": ["Inter"],
+                        "headline-xl": ["Inter"],
+                        "label-mono": ["JetBrains Mono"]
+                    },
+                    "fontSize": {
+                        "headline-lg": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600"}],
+                        "body-md": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
+                        "body-lg": ["18px", {"lineHeight": "28px", "fontWeight": "400"}],
+                        "body-sm": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+                        "label-caps": ["12px", {"lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "700"}],
+                        "headline-md": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
+                        "headline-xl": ["40px", {"lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+                        "label-mono": ["13px", {"lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500"}]
+                    }
+                },
+            },
+        }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+            vertical-align: middle;
+        }
+        .step-active { color: var(--tw-color-primary); border-color: var(--tw-color-primary); }
+        .wizard-container { min-height: calc(100vh - 80px); }
+        .hidden-step { display: none; }
+        .glass-effect { backdrop-filter: blur(12px); background: rgba(255, 255, 255, 0.8); }
+        .log-window::-webkit-scrollbar { width: 4px; }
+        .log-window::-webkit-scrollbar-thumb { background: #e5e7eb; border-radius: 2px; }
+    </style>
+</head>
+<body class="bg-background text-on-surface font-body-md overflow-x-hidden">
+<!-- Top Navigation -->
+<header class="bg-surface dark:bg-background border-b border-border-subtle dark:border-outline-variant fixed top-0 w-full z-50">
+<div class="flex justify-between items-center w-full px-margin-page py-4 max-w-screen-2xl mx-auto">
+<div class="flex items-center gap-8">
+<span class="font-headline-md text-headline-md font-bold tracking-tight text-ink dark:text-on-surface">TestFlow</span>
+<nav class="hidden md:flex gap-6">
+<a class="font-label-caps text-label-caps text-on-surface-variant dark:text-outline hover:text-primary transition-colors duration-200" href="#">WORKBENCH</a>
+<a class="font-label-caps text-label-caps text-primary dark:text-primary-fixed-dim border-b-2 border-primary dark:border-primary-fixed-dim pb-4" href="#">PROJECTS</a>
+<a class="font-label-caps text-label-caps text-on-surface-variant dark:text-outline hover:text-primary transition-colors duration-200" href="#">AI CONFIG</a>
+<a class="font-label-caps text-label-caps text-on-surface-variant dark:text-outline hover:text-primary transition-colors duration-200" href="#">SETTINGS</a>
+</nav>
+</div>
+<div class="flex items-center gap-4">
+<span class="material-symbols-outlined text-outline">notifications</span>
+<div class="w-8 h-8 rounded-full bg-surface-container-high flex items-center justify-center overflow-hidden border border-border-subtle">
+<img alt="User Profile" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCMpnvbC1LWHhhprG7tB169Qpi_3Cli1XeNsZqXz5V5By_RU-I9owe9gDmlpeRto0cDTqVtLvYzogityQ7SrW2ghA3NK2mkSlpg0ejK8WASvmjqtfTi9v9IocNvrm1qY0EvMlspAC4hKSSIZ5SQTOVWlLKu0K5YKScpwDW7AqshVwVoaex7sO4fKgqCGBulQjzxvm-8D5RD-RO1060VmKIXTPetxftpo9FhbVMe5Wdr1NjTn3fFXoDDYA_9svcS2FX4-wz3a4Zsonw"/>
+</div>
+</div>
+</div>
+</header>
+<main class="mt-24 px-margin-page max-w-screen-2xl mx-auto wizard-container pb-12">
+<!-- Stepper -->
+<div class="mb-stack-xl flex items-center justify-center gap-12">
+<div class="flex flex-col items-center gap-2 group cursor-pointer transition-all duration-300" id="step-node-1">
+<div class="w-10 h-10 rounded-full border-2 border-primary bg-primary text-white flex items-center justify-center font-bold">1</div>
+<span class="font-label-caps text-label-caps text-primary">上传文档</span>
+</div>
+<div class="h-px w-24 bg-border-subtle"></div>
+<div class="flex flex-col items-center gap-2 opacity-40" id="step-node-2">
+<div class="w-10 h-10 rounded-full border-2 border-outline-variant flex items-center justify-center font-bold">2</div>
+<span class="font-label-caps text-label-caps">确认解析</span>
+</div>
+<div class="h-px w-24 bg-border-subtle"></div>
+<div class="flex flex-col items-center gap-2 opacity-40" id="step-node-3">
+<div class="w-10 h-10 rounded-full border-2 border-outline-variant flex items-center justify-center font-bold">3</div>
+<span class="font-label-caps text-label-caps">选择范围</span>
+</div>
+<div class="h-px w-24 bg-border-subtle"></div>
+<div class="flex flex-col items-center gap-2 opacity-40" id="step-node-4">
+<div class="w-10 h-10 rounded-full border-2 border-outline-variant flex items-center justify-center font-bold">4</div>
+<span class="font-label-caps text-label-caps">生成测试点</span>
+</div>
+</div>
+<!-- Step 1: Upload -->
+<section class="animate-in fade-in slide-in-from-bottom-4 duration-500" id="step-content-1">
+<div class="max-w-3xl mx-auto">
+<div class="text-center mb-10">
+<h1 class="font-headline-lg text-headline-lg text-ink mb-2">上传业务需求说明书 (SOW)</h1>
+<p class="text-on-surface-variant">AI 将自动识别文档结构并提取关键测试需求点</p>
+</div>
+<div class="group border-2 border-dashed border-border-subtle rounded-xl p-stack-xl flex flex-col items-center justify-center hover:border-primary hover:bg-surface-container-lowest transition-all duration-300 cursor-pointer bg-white relative overflow-hidden" onclick="goToStep(2)">
+<div class="absolute inset-0 opacity-[0.03] pointer-events-none" style="background-image: radial-gradient(#2563eb 1px, transparent 1px); background-size: 24px 24px;"></div>
+<div class="w-20 h-20 bg-surface-container-low rounded-full flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
+<span class="material-symbols-outlined text-primary text-4xl">cloud_upload</span>
+</div>
+<h3 class="font-headline-md text-headline-md mb-2">点击或拖拽文件到此处</h3>
+<p class="text-on-surface-variant text-body-sm mb-6">支持 PDF, DOCX, MD 格式 (最大 50MB)</p>
+<div class="flex gap-3">
+<div class="px-4 py-2 bg-surface-container-high rounded-full font-label-mono text-label-mono text-outline">DOCUMENT_4.PDF</div>
+<div class="px-4 py-2 bg-primary text-white rounded-full font-label-mono text-label-mono shadow-sm">浏览文件</div>
+</div>
+</div>
+<div class="mt-12 grid grid-cols-3 gap-6">
+<div class="p-inset-card border border-border-subtle rounded-lg">
+<span class="material-symbols-outlined text-secondary mb-3">auto_awesome</span>
+<h4 class="font-bold text-ink mb-1">自动拆解</h4>
+<p class="text-body-sm text-outline">智能识别文档章节，支持多层级嵌套解析。</p>
+</div>
+<div class="p-inset-card border border-border-subtle rounded-lg">
+<span class="material-symbols-outlined text-primary mb-3">security</span>
+<h4 class="font-bold text-ink mb-1">隐私保护</h4>
+<p class="text-body-sm text-outline">数据在传输过程中严格加密，支持私有化部署。</p>
+</div>
+<div class="p-inset-card border border-border-subtle rounded-lg">
+<span class="material-symbols-outlined text-success mb-3">speed</span>
+<h4 class="font-bold text-ink mb-1">极速处理</h4>
+<p class="text-body-sm text-outline">百页文档仅需数秒即可完成初步结构化。</p>
+</div>
+</div>
+</div>
+</section>
+<!-- Step 2: Confirm Analysis (Split View) -->
+<section class="hidden-step animate-in fade-in slide-in-from-bottom-4 duration-500" id="step-content-2">
+<div class="flex flex-col h-full gap-6">
+<div class="flex justify-between items-center mb-4">
+<div>
+<h2 class="font-headline-md text-headline-md text-ink">确认文档结构</h2>
+<p class="text-on-surface-variant">AI 已识别出 14 个章节和 48 个功能点</p>
+</div>
+<div class="flex gap-3">
+<button class="px-6 py-2 border border-border-subtle rounded-full font-label-caps text-label-caps hover:bg-surface-container-low transition-colors">重新上传</button>
+<button class="px-6 py-2 bg-primary text-white rounded-full font-label-caps text-label-caps shadow-lg hover:opacity-90 transition-all" onclick="goToStep(3)">确认解析</button>
+</div>
+</div>
+<div class="grid grid-cols-12 gap-8 flex-1">
+<!-- Chapter Tree -->
+<div class="col-span-4 border border-border-subtle rounded-xl bg-white overflow-hidden flex flex-col">
+<div class="p-4 bg-bg-off-white border-b border-border-subtle font-label-mono text-label-mono flex justify-between">
+<span>文档目录树</span>
+<span class="text-primary">全部展开</span>
+</div>
+<div class="p-4 overflow-y-auto space-y-1">
+<div class="flex items-center gap-2 p-2 bg-surface-container-low rounded-lg text-primary font-semibold">
+<span class="material-symbols-outlined text-sm">keyboard_arrow_down</span>
+<span class="material-symbols-outlined text-sm">folder</span>
+<span class="text-body-sm">1.0 项目概述</span>
+</div>
+<div class="flex items-center gap-2 p-2 pl-8 hover:bg-surface-container-lowest rounded-lg transition-colors cursor-pointer group">
+<span class="material-symbols-outlined text-sm text-outline group-hover:text-primary">description</span>
+<span class="text-body-sm">1.1 业务背景</span>
+</div>
+<div class="flex items-center gap-2 p-2 pl-8 hover:bg-surface-container-lowest rounded-lg transition-colors cursor-pointer group">
+<span class="material-symbols-outlined text-sm text-outline group-hover:text-primary">description</span>
+<span class="text-body-sm">1.2 建设目标</span>
+</div>
+<div class="flex items-center gap-2 p-2 mt-2 bg-surface-container-low rounded-lg text-on-surface">
+<span class="material-symbols-outlined text-sm">keyboard_arrow_down</span>
+<span class="material-symbols-outlined text-sm">folder</span>
+<span class="text-body-sm">2.0 功能性需求</span>
+</div>
+<div class="flex items-center justify-between p-2 pl-8 bg-primary/5 border-l-2 border-primary rounded-r-lg">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-sm text-primary">description</span>
+<span class="text-body-sm font-medium text-primary">2.1 用户鉴权模块</span>
+</div>
+<span class="px-2 py-0.5 bg-secondary-container text-white text-[10px] rounded uppercase font-bold">12 需求</span>
+</div>
+<div class="flex items-center gap-2 p-2 pl-8 hover:bg-surface-container-lowest rounded-lg transition-colors cursor-pointer group">
+<span class="material-symbols-outlined text-sm text-outline group-hover:text-primary">description</span>
+<span class="text-body-sm">2.2 支付结算子系统</span>
+</div>
+</div>
+</div>
+<!-- Requirement Preview -->
+<div class="col-span-8 border border-border-subtle rounded-xl bg-white overflow-hidden flex flex-col">
+<div class="p-4 bg-bg-off-white border-b border-border-subtle font-label-mono text-label-mono flex justify-between">
+<span>2.1 用户鉴权模块 - 需求预览</span>
+<div class="flex gap-4">
+<div class="flex items-center gap-1"><div class="w-2 h-2 rounded-full bg-success"></div> <span class="text-[11px]">高置信度</span></div>
+<div class="flex items-center gap-1"><div class="w-2 h-2 rounded-full bg-secondary"></div> <span class="text-[11px]">需确认</span></div>
+</div>
+</div>
+<div class="p-6 overflow-y-auto space-y-6">
+<div class="border border-border-subtle p-inset-card rounded-lg relative">
+<div class="absolute top-4 right-4 flex gap-2">
+<span class="px-2 py-1 bg-surface-container text-outline text-[11px] font-label-mono rounded border border-border-subtle">#AUTHENTICATION</span>
+<span class="material-symbols-outlined text-primary text-xl cursor-pointer">edit_square</span>
+</div>
+<h5 class="font-bold text-ink mb-2">REQ-AUTH-001: 多因素认证支持</h5>
+<p class="text-body-md text-on-surface-variant leading-relaxed mb-4">
+                                    系统应支持包括密码、短信验证码以及生物识别在内的多因素认证流程。在检测到异地登录或敏感操作时，必须强制触发二级校验。
+                                </p>
+<div class="flex items-center gap-4 text-body-sm">
+<div class="flex items-center gap-1 text-success font-medium">
+<span class="material-symbols-outlined text-sm">check_circle</span> AI 自动分类: 核心安全需求
+                                    </div>
+<div class="flex items-center gap-1 text-outline">
+<span class="material-symbols-outlined text-sm">link</span> 来源: P42, 第3段
+                                    </div>
+</div>
+</div>
+<div class="border border-secondary/30 p-inset-card rounded-lg relative bg-secondary/5">
+<div class="absolute top-4 right-4 flex gap-2">
+<span class="px-2 py-1 bg-secondary/10 text-secondary text-[11px] font-label-mono rounded border border-secondary/20">#CONFLICT</span>
+<span class="material-symbols-outlined text-secondary text-xl cursor-pointer">warning</span>
+</div>
+<h5 class="font-bold text-ink mb-2">REQ-AUTH-002: Token 过期策略</h5>
+<p class="text-body-md text-on-surface-variant leading-relaxed mb-4">
+                                    用户登录 Token 有效期设为 24 小时。若用户在 30 分钟内无操作，应自动注销... (检测到与 3.4 章节存在冲突描述)
+                                </p>
+<div class="flex items-center gap-4 text-body-sm">
+<div class="flex items-center gap-1 text-secondary font-medium">
+<span class="material-symbols-outlined text-sm">report_problem</span> AI 提示: 存在逻辑矛盾，请人工核对
+                                    </div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Step 3: Select Scope -->
+<section class="hidden-step animate-in fade-in slide-in-from-bottom-4 duration-500" id="step-content-3">
+<div class="max-w-4xl mx-auto">
+<div class="flex justify-between items-end mb-8">
+<div>
+<h2 class="font-headline-lg text-headline-lg text-ink">选择生成范围</h2>
+<p class="text-on-surface-variant">您可以选择针对特定模块生成测试用例，或全局生成</p>
+</div>
+<button class="px-8 py-3 bg-primary text-white rounded-full font-headline-sm flex items-center gap-2 shadow-xl hover:translate-y-[-2px] transition-all" onclick="goToStep(4)">
+                        开始 AI 魔法 <span class="material-symbols-outlined">auto_fix_high</span>
+</button>
+</div>
+<div class="grid grid-cols-2 gap-6">
+<div class="border border-primary bg-primary/5 rounded-xl p-6 cursor-pointer hover:shadow-md transition-shadow">
+<div class="flex justify-between items-start mb-6">
+<div class="w-12 h-12 bg-primary rounded-lg flex items-center justify-center text-white">
+<span class="material-symbols-outlined">rocket_launch</span>
+</div>
+<input checked="" class="w-5 h-5 text-primary border-outline-variant rounded focus:ring-primary" type="checkbox"/>
+</div>
+<h4 class="text-headline-md mb-2">全面生成</h4>
+<p class="text-body-sm text-outline mb-4">分析全文档，自动生成端到端测试用例、边界值测试点及异常场景。</p>
+<div class="flex gap-2">
+<span class="px-2 py-1 bg-surface-container rounded text-[10px] font-label-mono">预计耗时 3min</span>
+<span class="px-2 py-1 bg-surface-container rounded text-[10px] font-label-mono">全场景覆盖</span>
+</div>
+</div>
+<div class="border border-border-subtle rounded-xl p-6 cursor-pointer hover:border-primary transition-colors group">
+<div class="flex justify-between items-start mb-6">
+<div class="w-12 h-12 bg-surface-container-high rounded-lg flex items-center justify-center text-on-surface-variant group-hover:bg-primary/20 group-hover:text-primary transition-colors">
+<span class="material-symbols-outlined">filter_alt</span>
+</div>
+<input class="w-5 h-5 text-primary border-outline-variant rounded focus:ring-primary" type="checkbox"/>
+</div>
+<h4 class="text-headline-md mb-2">精选模块</h4>
+<p class="text-body-sm text-outline mb-4">仅针对所选的章节或带有特定标签的需求点进行深度生成。</p>
+<div class="flex gap-2">
+<span class="px-2 py-1 bg-surface-container rounded text-[10px] font-label-mono">精准聚焦</span>
+<span class="px-2 py-1 bg-surface-container rounded text-[10px] font-label-mono">自定义配置</span>
+</div>
+</div>
+</div>
+<div class="mt-8 border border-border-subtle rounded-xl bg-white p-6">
+<h5 class="font-bold mb-4 flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">settings_suggest</span> 高级配置 (可选)
+                    </h5>
+<div class="grid grid-cols-2 gap-8">
+<div class="space-y-4">
+<label class="block">
+<span class="text-body-sm font-medium text-on-surface-variant">测试点生成密度</span>
+<input class="w-full h-2 bg-surface-container-high rounded-lg appearance-none cursor-pointer mt-2 accent-primary" type="range"/>
+<div class="flex justify-between text-[10px] text-outline mt-1 font-label-mono">
+<span>快速概览</span>
+<span>标准覆盖</span>
+<span>穷尽测试</span>
+</div>
+</label>
+<div class="flex items-center gap-3">
+<div class="flex items-center h-5">
+<input class="w-4 h-4 text-primary border-outline-variant rounded" type="checkbox"/>
+</div>
+<div class="text-body-sm">
+<p class="font-medium">包含反向测试用例</p>
+<p class="text-outline text-xs">自动推导可能的错误输入与攻击路径</p>
+</div>
+</div>
+</div>
+<div class="space-y-4">
+<label class="block">
+<span class="text-body-sm font-medium text-on-surface-variant">输出语言格式</span>
+<select class="w-full mt-2 border-border-subtle rounded-lg text-body-sm p-2 focus:ring-primary focus:border-primary">
+<option>标准中文 (Standard Chinese)</option>
+<option>Technical English</option>
+<option>混合模式 (中英双语)</option>
+</select>
+</label>
+<div class="flex items-center gap-3">
+<div class="flex items-center h-5">
+<input checked="" class="w-4 h-4 text-primary border-outline-variant rounded" type="checkbox"/>
+</div>
+<div class="text-body-sm">
+<p class="font-medium">关联矩阵映射</p>
+<p class="text-outline text-xs">自动生成需求-用例双向追溯表</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Step 4: Generating (Processing) -->
+<section class="hidden-step animate-in fade-in slide-in-from-bottom-4 duration-500" id="step-content-4">
+<div class="max-w-4xl mx-auto">
+<div class="bg-white border border-border-subtle rounded-2xl p-stack-xl relative overflow-hidden">
+<!-- Progress Grid Animation -->
+<div class="absolute top-0 right-0 w-64 h-64 opacity-[0.05] pointer-events-none">
+<svg class="w-full h-full text-primary fill-current" viewbox="0 0 100 100">
+<circle cx="50" cy="50" fill="none" r="40" stroke="currentColor" stroke-width="0.5"></circle>
+<circle cx="50" cy="50" fill="none" r="20" stroke="currentColor" stroke-width="0.5"></circle>
+<path d="M50 10 L50 90 M10 50 L90 50" stroke="currentColor" stroke-width="0.5"></path>
+</svg>
+</div>
+<div class="flex items-center gap-6 mb-12">
+<div class="relative w-20 h-20">
+<svg class="w-full h-full rotate-[-90deg]">
+<circle class="text-surface-container-high" cx="40" cy="40" fill="transparent" r="36" stroke="currentColor" stroke-width="8"></circle>
+<circle class="text-primary transition-all duration-1000" cx="40" cy="40" fill="transparent" id="global-progress" r="36" stroke="currentColor" stroke-dasharray="226" stroke-dashoffset="150" stroke-width="8"></circle>
+</svg>
+<div class="absolute inset-0 flex items-center justify-center font-headline-md text-primary">35%</div>
+</div>
+<div>
+<h2 class="font-headline-lg text-headline-lg text-ink">AI 正在深度分析中...</h2>
+<p class="text-on-surface-variant flex items-center gap-2">
+<span class="flex h-2 w-2 relative">
+<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
+<span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+</span>
+                                正在分析 “用户鉴权模块” 的边界条件
+                            </p>
+</div>
+</div>
+<!-- Task Phases -->
+<div class="grid grid-cols-2 gap-8 mb-12">
+<div class="space-y-6">
+<div class="space-y-2">
+<div class="flex justify-between font-label-mono text-label-mono mb-1">
+<span class="text-ink">1. 内容精准提取 (Extraction)</span>
+<span class="text-success">完成</span>
+</div>
+<div class="h-1.5 w-full bg-surface-container-high rounded-full overflow-hidden">
+<div class="h-full bg-success w-full"></div>
+</div>
+</div>
+<div class="space-y-2">
+<div class="flex justify-between font-label-mono text-label-mono mb-1">
+<span class="text-ink">2. 测试点生成 (Test Point Gen)</span>
+<span class="text-primary">执行中</span>
+</div>
+<div class="h-1.5 w-full bg-surface-container-high rounded-full overflow-hidden">
+<div class="h-full bg-primary w-[45%] animate-pulse"></div>
+</div>
+</div>
+</div>
+<div class="space-y-6">
+<div class="space-y-2 opacity-50">
+<div class="flex justify-between font-label-mono text-label-mono mb-1">
+<span class="text-ink">3. 用例结构设计 (Design)</span>
+<span class="text-outline">等待中</span>
+</div>
+<div class="h-1.5 w-full bg-surface-container-high rounded-full"></div>
+</div>
+<div class="space-y-2 opacity-50">
+<div class="flex justify-between font-label-mono text-label-mono mb-1">
+<span class="text-ink">4. 覆盖率优化 (Optimization)</span>
+<span class="text-outline">等待中</span>
+</div>
+<div class="h-1.5 w-full bg-surface-container-high rounded-full"></div>
+</div>
+</div>
+</div>
+<!-- Live Log Window -->
+<div class="bg-ink rounded-lg p-6 font-label-mono text-[12px] text-green-400/90 log-window h-48 overflow-y-auto leading-relaxed shadow-inner">
+<div class="flex gap-4 mb-1">
+<span class="text-outline-variant">[14:22:01]</span>
+<span>[INFO] 开始加载文档模型: DOCUMENT_4.PDF</span>
+</div>
+<div class="flex gap-4 mb-1">
+<span class="text-outline-variant">[14:22:03]</span>
+<span>[INFO] 识别到 3 个主章节，11 个子章节</span>
+</div>
+<div class="flex gap-4 mb-1">
+<span class="text-outline-variant">[14:22:05]</span>
+<span>[SUCCESS] 基础语义解析完成，耗时 2.4s</span>
+</div>
+<div class="flex gap-4 mb-1">
+<span class="text-outline-variant">[14:22:08]</span>
+<span class="text-secondary">[WARN] 章节 2.1 描述存在模糊性，启用逻辑推导模式...</span>
+</div>
+<div class="flex gap-4 mb-1">
+<span class="text-outline-variant">[14:22:12]</span>
+<span>[PROCESS] 正在为 REQ-AUTH-001 生成等价类划分方案...</span>
+</div>
+<div class="flex gap-4 mb-1 animate-pulse">
+<span class="text-outline-variant">[14:22:15]</span>
+<span class="text-primary-fixed-dim">[AGENT] 深度思考中：分析多因素认证下的异常边界...</span>
+</div>
+<div class="flex gap-4 mb-1">
+<span class="text-outline-variant">_</span>
+</div>
+</div>
+</div>
+<div class="mt-8 flex justify-center gap-4">
+<button class="px-6 py-2 border border-border-subtle text-outline rounded-full font-label-caps text-label-caps hover:bg-red-50 hover:text-error hover:border-error transition-all">停止处理</button>
+<button class="px-8 py-2 bg-surface-container-high text-outline rounded-full font-label-caps text-label-caps cursor-not-allowed" disabled="">等待完成并导出</button>
+</div>
+</div>
+</section>
+</main>
+<!-- Footer Status Bar -->
+<footer class="fixed bottom-0 w-full bg-white border-t border-border-subtle px-margin-page py-3 text-body-sm z-50">
+<div class="max-w-screen-2xl mx-auto flex justify-between items-center">
+<div class="flex items-center gap-6">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-success"></span>
+<span class="text-outline">系统状态: 运行良好</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-sm text-outline">database</span>
+<span class="text-outline">知识库版本: v4.2.1-Standard</span>
+</div>
+</div>
+<div class="flex items-center gap-4 text-outline font-label-mono text-[11px]">
+<span>SESSION_ID: TF_88291_X</span>
+<span class="px-2 py-0.5 bg-surface-container rounded">INTERNAL USE ONLY</span>
+</div>
+</div>
+</footer>
+<script>
+        function goToStep(stepNumber) {
+            // Hide all sections
+            document.querySelectorAll('section[id^="step-content-"]').forEach(section => {
+                section.classList.add('hidden-step');
+            });
+
+            // Show active section
+            const activeSection = document.getElementById(`step-content-${stepNumber}`);
+            activeSection.classList.remove('hidden-step');
+
+            // Update Stepper Visuals
+            for (let i = 1; i <= 4; i++) {
+                const node = document.getElementById(`step-node-${i}`);
+                const circle = node.querySelector('div');
+                const label = node.querySelector('span');
+
+                if (i < stepNumber) {
+                    // Completed
+                    node.classList.remove('opacity-40');
+                    circle.classList.remove('border-primary', 'bg-primary', 'text-white', 'border-outline-variant');
+                    circle.classList.add('bg-success', 'border-success', 'text-white');
+                    circle.innerHTML = '<span class="material-symbols-outlined">check</span>';
+                    label.classList.remove('text-primary');
+                    label.classList.add('text-success');
+                } else if (i === stepNumber) {
+                    // Active
+                    node.classList.remove('opacity-40');
+                    circle.classList.remove('bg-success', 'border-success', 'border-outline-variant');
+                    circle.classList.add('border-primary', 'bg-primary', 'text-white');
+                    circle.innerHTML = i;
+                    label.classList.remove('text-success');
+                    label.classList.add('text-primary');
+                } else {
+                    // Pending
+                    node.classList.add('opacity-40');
+                    circle.classList.remove('bg-success', 'border-success', 'border-primary', 'bg-primary', 'text-white');
+                    circle.classList.add('border-outline-variant');
+                    circle.innerHTML = i;
+                    label.classList.remove('text-primary', 'text-success');
+                }
+            }
+
+            // Special logic for Step 4 animation simulation
+            if (stepNumber === 4) {
+                simulateProgress();
+            }
+        }
+
+        function simulateProgress() {
+            let progress = 35;
+            const bar = document.getElementById('global-progress');
+            const interval = setInterval(() => {
+                if (progress >= 95) clearInterval(interval);
+                progress += Math.random() * 2;
+                const offset = 226 - (progress / 100 * 226);
+                bar.setAttribute('stroke-dashoffset', offset);
+                document.querySelector('#step-content-4 .text-primary.font-headline-md').textContent = Math.round(progress) + '%';
+            }, 800);
+        }
+
+        // Horizontal scroll for log window
+        const logWindow = document.querySelector('.log-window');
+        if (logWindow) {
+            logWindow.scrollTop = logWindow.scrollHeight;
+        }
+    </script>
+</body></html>

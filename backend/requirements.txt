@@ -1,0 +1,32 @@
+# Web 框架
+fastapi==0.115.0
+uvicorn[standard]==0.32.0
+
+# ORM + 数据库(SQLModel = SQLAlchemy + Pydantic 一份声明)
+sqlmodel==0.0.22
+psycopg2-binary==2.9.10
+alembic==1.13.3
+
+# 队列 / 缓存
+redis==5.2.0
+
+# LLM(instructor 让 LLM 输出自动 Pydantic 校验)
+instructor==1.7.0
+openai==1.54.0
+anthropic==0.39.0
+
+# 认证
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+python-multipart==0.0.12
+
+# 配置
+pydantic-settings==2.6.0
+
+# SOW 文档解析
+pypdf==5.1.0
+python-docx==1.1.2
+
+# 工具
+httpx==0.27.2
+tenacity==9.0.0

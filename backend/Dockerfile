@@ -1,27 +1,27 @@
-FROM python:3.11-slim
+FROM python:3.12-slim-bookworm
 
-# 设置工作目录
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
 WORKDIR /app
 
-# 安装系统依赖（文档处理需要）
-RUN apt-get update && apt-get install -y \
-    gcc \
+# 运行时系统依赖(libpq5 给 psycopg2,curl 给 healthcheck)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 \
+    curl \
     && rm -rf /var/lib/apt/lists/*
 
-# 复制依赖文件
+# Python 依赖(临时装编译工具,装完即清)
 COPY requirements.txt .
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libpq-dev \
+    && pip install -r requirements.txt \
+    && apt-get purge -y --auto-remove gcc libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
 
-# 安装 Python 依赖
-RUN pip install --no-cache-dir -r requirements.txt
-
-# 复制应用代码
 COPY . .
 
-# 创建必要目录
-RUN mkdir -p uploads logs
-
-# 暴露端口
 EXPOSE 9000
 
-# 启动命令
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "9000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "9000", "--workers", "4"]

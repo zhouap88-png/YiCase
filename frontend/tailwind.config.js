@@ -1,24 +1,28 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-    content: [
-        "./index.html",
-        "./src/**/*.{vue,js,ts,jsx,tsx}",
-    ],
-    theme: {
-        extend: {
-            colors: {
-                primary: '#171717', // Neutral 900 (Black-ish)
-                secondary: '#525252', // Neutral 600
-                success: '#10B981',
-                warning: '#F59E0B',
-                danger: '#EF4444',
-            },
-            borderRadius: {
-                'xl': '1rem',
-                '2xl': '1.5rem',
-                '3xl': '2rem',
-            }
+  content: [
+    './index.html',
+    './src/**/*.{vue,ts,tsx}',
+  ],
+  theme: {
+    extend: {
+      colors: {
+        ink: {
+          DEFAULT: '#0f172a',
+          soft: '#475569',
+          mute: '#94a3b8',
+          faint: '#cbd5e1',
         },
+        brand: {
+          blue: '#2563eb',
+          orange: '#ea580c',
+        },
+      },
+      fontFamily: {
+        sans: ['Inter', 'PingFang SC', 'system-ui', 'sans-serif'],
+        mono: ['JetBrains Mono', 'monospace'],
+      },
     },
-    plugins: [],
+  },
+  plugins: [],
 }
