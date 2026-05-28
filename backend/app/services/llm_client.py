@@ -2,6 +2,7 @@
 
 用 instructor 让 LLM 输出直接走 Pydantic 校验,替代旧版手写 JSON 修复。
 """
+import json
 from typing import Literal
 
 import instructor
@@ -12,35 +13,74 @@ from app.config import settings
 from app.prompts import (
     REQUIREMENT_ANALYSIS_USER,
     REQUIREMENT_SPLITTER_SYSTEM,
+    TEST_CASE_DESIGN_USER,
+    TEST_CASE_DESIGNER_SYSTEM,
+    TEST_POINT_GENERATOR_SYSTEM,
+    TEST_POINT_USER,
     render_prompt,
 )
 
 Priority = Literal["high", "medium", "low"]
 
+# 默认的测试类别和设计方法(后续 Week 4 可以做成配置)
+DEFAULT_TEST_CATEGORIES = (
+    "functional(功能测试), performance(性能测试), "
+    "security(安全测试), compatibility(兼容性测试)"
+)
+DEFAULT_DESIGN_METHODS = (
+    "equivalence_partitioning(等价类划分), boundary_value(边界值分析), "
+    "decision_table(判定表), state_transition(状态转换), "
+    "scenario(场景法), error_guessing(错误推测)"
+)
 
-# === LLM 输出契约 ===
+
+# === Pydantic 输出契约 ===
 
 
 class RequirementPointDraft(BaseModel):
-    """LLM 从文档拆分出的单个需求点。"""
-
     content: str = Field(description="需求点的完整描述")
-    module: str = Field(description="所属功能模块名(将映射为系统模块)")
-    priority: Priority = Field(description="业务优先级")
-    order_index: int = Field(description="顺序号,从 1 开始", ge=1)
+    module: str = Field(description="所属功能模块名")
+    priority: Priority
+    order_index: int = Field(ge=1)
 
 
 class SplitRequirementsResponse(BaseModel):
-    """需求拆分接口的输出。"""
-
     requirement_points: list[RequirementPointDraft]
+
+
+class TestPointDraft(BaseModel):
+    content: str
+    test_type: str = Field(description="测试类别 code,如 functional/performance/security")
+    design_method: str = Field(description="测试设计方法 code")
+    priority: Priority
+
+
+class GenerateTestPointsResponse(BaseModel):
+    test_points: list[TestPointDraft]
+
+
+class TestStepDraft(BaseModel):
+    step: int
+    action: str
+    expected: str
+
+
+class TestCaseDraft(BaseModel):
+    test_point_id: int = Field(description="关联的测试点 ID")
+    title: str
+    description: str = ""
+    preconditions: str = ""
+    test_steps: list[TestStepDraft]
+
+
+class DesignTestCasesResponse(BaseModel):
+    test_cases: list[TestCaseDraft]
 
 
 # === 客户端 ===
 
 
 def _get_llm():
-    """构建 instructor 包装的 OpenAI 兼容客户端。"""
     api_key = settings.openai_api_key
     if not api_key:
         raise RuntimeError(
@@ -50,22 +90,77 @@ def _get_llm():
     return instructor.from_openai(client)
 
 
+def _model(model: str | None) -> str:
+    return model or settings.default_model
+
+
+# === 调用方法 ===
+
+
 def split_requirements(
     document_content: str, model: str | None = None
 ) -> SplitRequirementsResponse:
-    """用需求拆分 prompt 把 SOW 拆成需求点。
-
-    返回里 `module` 字段就是 AI 推断的章节/模块名,前端按它分组展示给用户确认。
-    """
+    """阶段 1:把 SOW 拆成需求点。"""
     llm = _get_llm()
     return llm.chat.completions.create(
-        model=model or settings.default_model,
+        model=_model(model),
         response_model=SplitRequirementsResponse,
         messages=[
             {"role": "system", "content": REQUIREMENT_SPLITTER_SYSTEM},
             {
                 "role": "user",
                 "content": render_prompt(REQUIREMENT_ANALYSIS_USER, content=document_content),
+            },
+        ],
+    )
+
+
+def generate_test_points(
+    requirement_content: str, model: str | None = None
+) -> GenerateTestPointsResponse:
+    """阶段 2:为单个需求点生成测试点。"""
+    llm = _get_llm()
+    return llm.chat.completions.create(
+        model=_model(model),
+        response_model=GenerateTestPointsResponse,
+        messages=[
+            {"role": "system", "content": TEST_POINT_GENERATOR_SYSTEM},
+            {
+                "role": "user",
+                "content": render_prompt(
+                    TEST_POINT_USER,
+                    content=requirement_content,
+                    test_categories=DEFAULT_TEST_CATEGORIES,
+                    design_methods=DEFAULT_DESIGN_METHODS,
+                ),
+            },
+        ],
+    )
+
+
+def design_test_cases(
+    test_points: list[dict],
+    requirement_content: str = "",
+    model: str | None = None,
+) -> DesignTestCasesResponse:
+    """阶段 3:为一批测试点设计测试用例。
+
+    test_points 是字典列表,每个字典必须包含:
+      id / content / test_type / design_method / priority / requirement_point_id
+    """
+    llm = _get_llm()
+    return llm.chat.completions.create(
+        model=_model(model),
+        response_model=DesignTestCasesResponse,
+        messages=[
+            {"role": "system", "content": TEST_CASE_DESIGNER_SYSTEM},
+            {
+                "role": "user",
+                "content": render_prompt(
+                    TEST_CASE_DESIGN_USER,
+                    test_points=json.dumps(test_points, ensure_ascii=False, indent=2),
+                    requirement_content=requirement_content,
+                ),
             },
         ],
     )
