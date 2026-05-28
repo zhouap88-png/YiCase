@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>TestFlow Dashboard</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500&amp;family=Outfit:wght@400;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "background": "#ffffff",
+                        "outline-variant": "#e5e7eb",
+                        "primary-container": "#2563eb",
+                        "error": "#ba1a1a",
+                        "secondary-container": "#fd651e",
+                        "on-secondary-fixed": "#370e00",
+                        "secondary-fixed": "#ffdbce",
+                        "inverse-surface": "#2e3039",
+                        "on-primary-container": "#ffffff",
+                        "primary-fixed-dim": "#b4c5ff",
+                        "surface-dim": "#f3f4f6",
+                        "on-secondary-fixed-variant": "#7f2b00",
+                        "border-subtle": "#e5e7eb",
+                        "on-tertiary-fixed-variant": "#7d2d00",
+                        "on-tertiary": "#ffffff",
+                        "surface-container": "#ffffff",
+                        "on-primary-fixed": "#00174b",
+                        "inverse-on-surface": "#f9fafb",
+                        "inverse-primary": "#b4c5ff",
+                        "surface-container-lowest": "#ffffff",
+                        "on-surface": "#0f172a",
+                        "primary-fixed": "#dbe1ff",
+                        "on-error": "#ffffff",
+                        "on-tertiary-container": "#ffede6",
+                        "secondary": "#a73a00",
+                        "surface-container-low": "#ffffff",
+                        "on-secondary-container": "#571a00",
+                        "surface": "#ffffff",
+                        "on-secondary": "#ffffff",
+                        "on-error-container": "#93000a",
+                        "on-tertiary-fixed": "#360f00",
+                        "bg-off-white": "#ffffff",
+                        "tertiary-fixed": "#ffdbcd",
+                        "tertiary-container": "#bc4800",
+                        "surface-variant": "#f9fafb",
+                        "surface-container-highest": "#f3f4f6",
+                        "outline": "#64748b",
+                        "success": "#16a34a",
+                        "error-container": "#ffdad6",
+                        "surface-container-high": "#f9fafb",
+                        "on-surface-variant": "#475569",
+                        "surface-tint": "#0053db",
+                        "secondary-fixed-dim": "#ffb599",
+                        "ink": "#0f172a",
+                        "tertiary": "#943700",
+                        "primary": "#004ac6",
+                        "on-background": "#0f172a",
+                        "tertiary-fixed-dim": "#ffb596",
+                        "surface-bright": "#ffffff",
+                        "on-primary": "#ffffff",
+                        "on-primary-fixed-variant": "#003ea8",
+                        "gray-neutral": "#94a3b8"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "stack-md": "1.5rem",
+                        "margin-page": "4rem",
+                        "stack-xl": "3rem",
+                        "stack-sm": "0.75rem",
+                        "gutter": "1.5rem",
+                        "inset-card": "2rem"
+                    },
+                    "fontFamily": {
+                        "headline-lg": ["Outfit", "Inter"],
+                        "body-md": ["Inter"],
+                        "body-lg": ["Inter"],
+                        "body-sm": ["Inter"],
+                        "label-caps": ["Inter"],
+                        "headline-md": ["Outfit", "Inter"],
+                        "headline-xl": ["Outfit", "Inter"],
+                        "label-mono": ["JetBrains Mono"]
+                    },
+                    "fontSize": {
+                        "headline-lg": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600"}],
+                        "body-md": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
+                        "body-lg": ["18px", {"lineHeight": "28px", "fontWeight": "400"}],
+                        "body-sm": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+                        "label-caps": ["12px", {"lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "700"}],
+                        "headline-md": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
+                        "headline-xl": ["40px", {"lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+                        "label-mono": ["13px", {"lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500"}]
+                    }
+                },
+            },
+        }
+    </script>
+<style>
+        .dot-pattern {
+            background-image: radial-gradient(circle, #f1f5f9 1.5px, transparent 1.5px);
+            background-size: 24px 24px;
+        }
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+            vertical-align: middle;
+        }
+    </style>
+</head>
+<body class="bg-background text-on-background font-body-md min-h-screen">
+<!-- Top Navigation Drawer (Standard) -->
+<aside class="fixed left-0 top-0 h-full flex flex-col p-gutter bg-white border-r border-border-subtle w-72 z-50">
+<div class="mb-stack-xl">
+<h1 class="font-headline-md text-headline-md text-ink mb-1">TestFlow Intelligence</h1>
+<p class="font-label-mono text-label-mono text-outline">AI Document Analysis</p>
+</div>
+<nav class="flex-1 space-y-2">
+<a class="flex items-center gap-3 px-4 py-3 bg-primary/5 text-primary border-r-2 border-primary font-semibold transition-all ease-in-out duration-300" href="#">
+<span class="material-symbols-outlined">dashboard</span>
+<span class="font-label-mono text-label-mono">Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-gray-50 transition-all ease-in-out duration-300" href="#">
+<span class="material-symbols-outlined">description</span>
+<span class="font-label-mono text-label-mono">Active SOWs</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-gray-50 transition-all ease-in-out duration-300" href="#">
+<span class="material-symbols-outlined">biotech</span>
+<span class="font-label-mono text-label-mono">Test Suites</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-gray-50 transition-all ease-in-out duration-300" href="#">
+<span class="material-symbols-outlined">history</span>
+<span class="font-label-mono text-label-mono">Audit Log</span>
+</a>
+</nav>
+<button class="mt-auto bg-primary text-on-primary font-label-caps text-label-caps py-4 flex items-center justify-center gap-2 hover:shadow-lg transition-all active:scale-95">
+<span class="material-symbols-outlined">add</span>
+            New Analysis
+        </button>
+</aside>
+<!-- Main Content Canvas -->
+<main class="ml-72 min-h-screen relative dot-pattern bg-white">
+<!-- Top App Bar -->
+<header class="flex justify-between items-center w-full px-margin-page py-4 max-w-screen-2xl mx-auto border-b border-border-subtle bg-white/80 backdrop-blur-sm sticky top-0 z-40">
+<div class="flex items-center gap-margin-page">
+<span class="font-headline-md text-headline-md font-bold tracking-tight text-ink">TestFlow</span>
+<nav class="hidden md:flex items-center gap-6">
+<a class="font-label-caps text-label-caps text-primary border-b-2 border-primary pb-4" href="#">Workbench</a>
+<a class="font-label-caps text-label-caps text-on-surface-variant hover:text-primary transition-colors duration-200" href="#">Projects</a>
+<a class="font-label-caps text-label-caps text-on-surface-variant hover:text-primary transition-colors duration-200" href="#">AI Config</a>
+<a class="font-label-caps text-label-caps text-on-surface-variant hover:text-primary transition-colors duration-200" href="#">Settings</a>
+</nav>
+</div>
+<div class="flex items-center gap-6">
+<button class="text-on-surface-variant hover:bg-gray-100 p-2 rounded-full transition-all">
+<span class="material-symbols-outlined">notifications</span>
+</button>
+<div class="h-10 w-10 rounded-full overflow-hidden border border-border-subtle">
+<img alt="User Profile" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDvLu9Dtf-Ub3P-o_dDSmEIndvI4xnsAp_kMx7U5Wou5cBnkwk5WQzsr3G0U3xtqRoO2u7YJEz1-Sw9lz1O7IHHWK995LSwhMExfMTcZC3_zT7jN6GEHprb4AiiWNN6LPwxR08gNN5bAIBpE-0OzprtZkffhHquL-AudYpwzq1wCiytZq01IMFWoHaxgwQtyMsVyxL_3KKfhHjxgkAwmhYuWTNonXWPXppS3UMqZVguaDMVvCMclgPh3uqe2W3LXUhjiaERuhJ2r_A"/>
+</div>
+</div>
+</header>
+<div class="px-margin-page py-stack-xl max-w-screen-2xl mx-auto space-y-stack-xl">
+<!-- Hero Section -->
+<section class="flex flex-col md:flex-row md:items-end justify-between gap-6">
+<div>
+<h2 class="font-headline-xl text-headline-xl text-ink mb-2">下午好，Mac</h2>
+<p class="font-body-lg text-body-lg text-outline">欢迎回到 TestFlow 智能分析中心。</p>
+</div>
+<div class="bg-primary-container text-on-primary-container px-inset-card py-6 shadow-sm border border-primary/10 flex flex-col items-center justify-center min-w-[300px]">
+<span class="font-label-caps text-label-caps opacity-90 mb-1">今日 AI 成就</span>
+<span class="font-headline-lg text-headline-lg font-bold">412 个测试用例</span>
+<span class="font-label-mono text-label-mono mt-1 opacity-80">已成功自动生成</span>
+</div>
+</section>
+<!-- Stats Row -->
+<section class="grid grid-cols-1 md:grid-cols-4 gap-gutter">
+<div class="p-6 border border-border-subtle bg-white flex flex-col gap-2 hover:border-primary/30 transition-all shadow-sm">
+<span class="font-label-caps text-label-caps text-outline">活跃项目</span>
+<div class="flex items-baseline gap-2">
+<span class="font-headline-md text-headline-md">12</span>
+<span class="text-success font-label-mono text-label-mono text-[11px]">+2 本周</span>
+</div>
+</div>
+<div class="p-6 border border-border-subtle bg-white flex flex-col gap-2 hover:border-primary/30 transition-all shadow-sm">
+<span class="font-label-caps text-label-caps text-outline">累计用例数</span>
+<div class="flex items-baseline gap-2">
+<span class="font-headline-md text-headline-md">8,429</span>
+</div>
+</div>
+<div class="p-6 border border-border-subtle bg-white flex flex-col gap-2 hover:border-primary/30 transition-all shadow-sm">
+<span class="font-label-caps text-label-caps text-outline">通过率</span>
+<div class="flex items-baseline gap-2">
+<div class="flex items-center gap-1.5">
+<span class="w-1.5 h-1.5 rounded-full bg-success"></span>
+<span class="font-headline-md text-headline-md">98.4%</span>
+</div>
+</div>
+</div>
+<div class="p-6 border border-border-subtle bg-white flex flex-col gap-2 hover:border-primary/30 transition-all shadow-sm">
+<span class="font-label-caps text-label-caps text-outline">AI 节省时间</span>
+<div class="flex items-baseline gap-2">
+<span class="font-headline-md text-headline-md text-secondary-container">156h</span>
+</div>
+</div>
+</section>
+<!-- Main Area: 2 Columns -->
+<section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter">
+<!-- Left Column: Team Activity -->
+<div class="lg:col-span-7 border border-border-subtle bg-white p-inset-card space-y-stack-md shadow-sm">
+<div class="flex justify-between items-center mb-6">
+<h3 class="font-headline-md text-headline-md">团队活动</h3>
+<button class="font-label-caps text-label-caps text-primary hover:underline">查看全部日志</button>
+</div>
+<div class="space-y-6">
+<!-- Activity Item 1 -->
+<div class="flex gap-4 group">
+<div class="mt-1">
+<span class="w-2 h-2 rounded-full bg-primary block"></span>
+</div>
+<div class="flex-1 border-b border-border-subtle pb-4 group-last:border-0">
+<div class="flex justify-between items-start mb-1">
+<p class="font-body-md text-body-md"><span class="font-bold">AI Assistant</span> 生成了 SOW #442 的冒烟测试套件</p>
+<span class="font-label-mono text-label-mono text-outline text-[11px]">10:24 AM</span>
+</div>
+<div class="flex gap-2">
+<span class="px-2 py-0.5 border border-border-subtle bg-gray-50 font-label-mono text-[10px] text-outline">AUTO-GEN</span>
+<span class="px-2 py-0.5 border border-border-subtle bg-gray-50 font-label-mono text-[10px] text-outline">CRITICAL</span>
+</div>
+</div>
+</div>
+<!-- Activity Item 2 -->
+<div class="flex gap-4 group">
+<div class="mt-1">
+<span class="w-2 h-2 rounded-full bg-secondary-container block"></span>
+</div>
+<div class="flex-1 border-b border-border-subtle pb-4 group-last:border-0">
+<div class="flex justify-between items-start mb-1">
+<p class="font-body-md text-body-md"><span class="font-bold">Zhang Wei</span> 批准了支付模块的测试用例</p>
+<span class="font-label-mono text-label-mono text-outline text-[11px]">09:15 AM</span>
+</div>
+<div class="flex gap-2">
+<span class="px-2 py-0.5 border border-border-subtle bg-gray-50 font-label-mono text-[10px] text-outline">REVIEWED</span>
+</div>
+</div>
+</div>
+<!-- Activity Item 3 -->
+<div class="flex gap-4 group">
+<div class="mt-1">
+<span class="w-2 h-2 rounded-full bg-gray-neutral block"></span>
+</div>
+<div class="flex-1 border-b border-border-subtle pb-4 group-last:border-0">
+<div class="flex justify-between items-start mb-1">
+<p class="font-body-md text-body-md"><span class="font-bold">系统</span> 完成了每周备份与审计日志同步</p>
+<span class="font-label-mono text-label-mono text-outline text-[11px]">04:00 AM</span>
+</div>
+</div>
+</div>
+</div>
+<button class="w-full py-4 border border-dashed border-border-subtle text-outline hover:border-primary hover:text-primary transition-all font-label-mono text-label-mono mt-4">
+                        + 导入更多日志数据
+                    </button>
+</div>
+<!-- Right Column: AI Assistant & CTA -->
+<div class="lg:col-span-5 space-y-gutter">
+<!-- Upload CTA -->
+<div class="bg-ink p-inset-card text-white flex flex-col gap-6 relative overflow-hidden group shadow-lg">
+<div class="relative z-10">
+<h3 class="font-headline-md text-headline-md mb-2">开始新分析</h3>
+<p class="font-body-sm text-body-sm opacity-70 mb-6">上传您的工作说明书 (SOW)，让 TestFlow 在几秒钟内提取需求并构建测试矩阵。</p>
+<button class="w-full bg-secondary-container text-white font-label-caps text-label-caps py-4 flex items-center justify-center gap-2 hover:opacity-90 hover:shadow-lg transition-all active:scale-95">
+<span class="material-symbols-outlined">cloud_upload</span>
+                                上传新 SOW (Upload New SOW)
+                            </button>
+</div>
+<!-- Background decoration -->
+<div class="absolute -right-10 -bottom-10 w-40 h-40 border border-white/10 rounded-full group-hover:scale-110 transition-transform duration-700"></div>
+<div class="absolute -right-5 -bottom-5 w-24 h-24 border border-white/10 rounded-full group-hover:scale-125 transition-transform duration-1000"></div>
+</div>
+<!-- AI Assistant Area -->
+<div class="border border-border-subtle bg-white p-inset-card flex flex-col h-full min-h-[400px] shadow-sm">
+<div class="flex items-center gap-3 mb-6">
+<div class="w-8 h-8 bg-primary rounded flex items-center justify-center">
+<span class="material-symbols-outlined text-white text-sm">smart_toy</span>
+</div>
+<h3 class="font-headline-md text-headline-md">AI 助手</h3>
+</div>
+<div class="flex-1 flex flex-col justify-end space-y-4">
+<div class="bg-gray-50 p-4 border border-border-subtle rounded">
+<p class="font-body-sm text-body-sm italic text-on-surface-variant">"你可以问我：分析最近上传的 SOW 的风险点，或者为订单流程生成回归测试用例。"</p>
+</div>
+<div class="relative">
+<textarea class="w-full border border-border-subtle focus:border-primary focus:ring-1 focus:ring-primary/20 p-4 font-body-sm min-h-[120px] resize-none rounded-sm transition-all" placeholder="输入指令，例如：生成 API 边界测试用例..."></textarea>
+<button class="absolute bottom-4 right-4 bg-primary text-white p-2 rounded hover:opacity-90 transition-all shadow-md">
+<span class="material-symbols-outlined">send</span>
+</button>
+</div>
+<div class="flex flex-wrap gap-2">
+<span class="px-3 py-1 border border-border-subtle font-label-mono text-[11px] text-outline cursor-pointer hover:bg-gray-50 hover:text-primary transition-colors">生成报告</span>
+<span class="px-3 py-1 border border-border-subtle font-label-mono text-[11px] text-outline cursor-pointer hover:bg-gray-50 hover:text-primary transition-colors">需求对齐</span>
+<span class="px-3 py-1 border border-border-subtle font-label-mono text-[11px] text-outline cursor-pointer hover:bg-gray-50 hover:text-primary transition-colors">代码导出</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+</div>
+<!-- Footer / Technical Specs -->
+<footer class="px-margin-page py-12 border-t border-border-subtle max-w-screen-2xl mx-auto flex flex-col md:flex-row justify-between items-center gap-6 bg-white">
+<div class="flex items-center gap-4">
+<span class="font-label-mono text-label-mono text-outline">v2.4.0-STABLE</span>
+<span class="w-1.5 h-1.5 rounded-full bg-success"></span>
+<span class="font-label-mono text-label-mono text-outline">所有系统运行正常</span>
+</div>
+<div class="flex gap-8">
+<a class="font-label-caps text-label-caps text-outline hover:text-ink" href="#">文档</a>
+<a class="font-label-caps text-label-caps text-outline hover:text-ink" href="#">API 参考</a>
+<a class="font-label-caps text-label-caps text-outline hover:text-ink" href="#">隐私政策</a>
+</div>
+</footer>
+</main>
+<script>
+        // Micro-interactions and subtle effects
+        document.querySelectorAll('a, button').forEach(el => {
+            el.addEventListener('mousedown', () => {
+                el.style.transform = 'scale(0.98)';
+            });
+            el.addEventListener('mouseup', () => {
+                el.style.transform = '';
+            });
+        });
+
+        // Simple floating animation for AI card circles
+        const circles = document.querySelectorAll('.group div[class*="rounded-full"]');
+        circles.forEach((circle, index) => {
+            circle.style.transition = `transform ${1 + index * 0.5}s ease-in-out`;
+        });
+    </script>
+</body></html>
