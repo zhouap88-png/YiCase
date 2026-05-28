@@ -13,12 +13,16 @@ const summary = ref<projectsApi.ProjectSummary | null>(null)
 const testCases = ref<testCasesApi.TestCaseListItem[]>([])
 const loading = ref(false)
 
+// 过滤状态(客户端过滤,因为列表已经全部加载)
 const filterModuleIds = ref<Set<number>>(new Set())
 const filterStatuses = ref<Set<string>>(new Set())
 const filterPriorities = ref<Set<string>>(new Set())
 const filterExecutionResults = ref<Set<string>>(new Set())
+
+// 选中
 const selectedIds = ref<Set<number>>(new Set())
 
+// 抽屉
 const drawerOpen = ref(false)
 const drawerCase = ref<testCasesApi.TestCaseListItem | null>(null)
 
@@ -53,7 +57,9 @@ async function loadAll() {
     summary.value = sum
     testCases.value = cases
   } catch (e: any) {
-    if (e?.response?.status === 404) router.push('/')
+    if (e?.response?.status === 404) {
+      router.push('/')
+    }
   } finally {
     loading.value = false
   }
@@ -72,6 +78,15 @@ function openDrawer(tc: testCasesApi.TestCaseListItem) {
   drawerOpen.value = true
 }
 
+function statusDotClass(status: string): string {
+  return {
+    approved: 'bg-success',
+    under_review: 'bg-primary-container',
+    rejected: 'bg-error',
+    draft: 'bg-gray-neutral',
+  }[status] || 'bg-gray-neutral'
+}
+
 const STATUS_LABEL: Record<string, string> = {
   draft: '草稿',
   under_review: '待评审',
@@ -87,154 +102,144 @@ const RESULT_LABEL: Record<string, string> = {
   not_executed: '未执行',
 }
 
-function statusDotClass(s: string): string {
-  return {
-    approved: 'bg-success',
-    under_review: 'bg-info',
-    rejected: 'bg-danger',
-    draft: 'bg-ink-5',
-  }[s] || 'bg-ink-5'
+function statusLabel(s: string): string {
+  return STATUS_LABEL[s] || s
+}
+
+function resultClass(result: string | null): string {
+  if (result === 'passed') return 'text-success'
+  if (result === 'failed') return 'text-error'
+  if (result === 'blocked') return 'text-secondary-container'
+  return 'text-outline'
+}
+
+function resultLabel(result: string | null): string {
+  if (!result) return '—'
+  return RESULT_LABEL[result] || result
 }
 
 function resultDotClass(r: string): string {
   return {
     passed: 'bg-success',
-    failed: 'bg-danger',
-    blocked: 'bg-warning',
-    not_executed: 'bg-ink-5',
-  }[r] || 'bg-ink-5'
-}
-
-function resultTextClass(r: string | null): string {
-  if (r === 'passed') return 'text-success'
-  if (r === 'failed') return 'text-danger'
-  if (r === 'blocked') return 'text-warning'
-  return 'text-ink-5'
-}
-
-function resultLabel(r: string | null): string {
-  if (!r) return '—'
-  return RESULT_LABEL[r] || r
+    failed: 'bg-error',
+    blocked: 'bg-secondary-container',
+    not_executed: 'bg-gray-neutral',
+  }[r] || 'bg-gray-neutral'
 }
 
 function priorityClass(p: string): string {
-  return p === 'P0' ? 'text-danger font-bold' : 'text-ink-2 font-medium'
+  return p === 'P0' ? 'text-error font-bold' : 'text-on-surface'
 }
 
 function relativeTime(iso: string): string {
-  const diff = (Date.now() - new Date(iso).getTime()) / 1000
-  if (diff < 60) return 'just now'
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
-  if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`
+  const now = Date.now()
+  const then = new Date(iso).getTime()
+  const diff = (now - then) / 1000
+  if (diff < 60) return '刚刚'
+  if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`
+  if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`
+  if (diff < 604800) return `${Math.floor(diff / 86400)} 天前`
   return new Date(iso).toLocaleDateString()
 }
 </script>
 
 <template>
-  <div class="flex flex-col h-[calc(100vh-56px)]">
-    <!-- Breadcrumb + Title -->
-    <div v-if="project" class="border-b border-line px-margin-page py-5 bg-surface">
+  <div class="flex flex-col h-[calc(100vh-60px)]">
+    <!-- Project header -->
+    <div v-if="project" class="bg-surface border-b border-border-subtle px-margin-page py-4">
       <div class="max-w-screen-2xl mx-auto">
-        <div class="flex items-center gap-2 text-[10px] text-ink-4 font-mono uppercase tracking-widest mb-2">
-          <RouterLink to="/" class="hover:text-ink transition">工作台</RouterLink>
-          <span class="text-ink-5">/</span>
-          <span class="text-ink-3">{{ project.name }}</span>
+        <div class="flex items-center gap-2 text-xs text-gray-neutral font-mono mb-1.5">
+          <RouterLink to="/" class="hover:text-ink">工作台</RouterLink>
+          <span>/</span>
+          <span>{{ project.name }}</span>
         </div>
-        <h1 class="text-2xl font-bold tracking-tight text-ink">{{ project.name }}</h1>
+        <h1 class="font-display text-2xl font-bold tracking-tight">{{ project.name }}</h1>
       </div>
     </div>
 
     <!-- Status bar -->
-    <div v-if="summary" class="border-b border-line px-margin-page py-3 bg-surface-2">
-      <div class="max-w-screen-2xl mx-auto flex items-center gap-6 text-xs flex-wrap font-mono tracking-wide">
-        <span class="flex items-center gap-2 text-ink-3">
-          <span class="uppercase tracking-widest text-ink-4">total</span>
-          <span class="text-base font-semibold text-ink">{{ summary.total_test_cases }}</span>
+    <div v-if="summary" class="bg-surface border-b border-border-subtle px-margin-page py-3">
+      <div class="max-w-screen-2xl mx-auto flex items-center gap-6 text-sm flex-wrap">
+        <span class="flex items-center gap-2">
+          <span class="text-on-surface-variant text-xs uppercase tracking-wider">总计</span>
+          <span class="font-mono font-semibold text-base">{{ summary.total_test_cases }}</span>
         </span>
         <span
           v-for="(count, status) in summary.by_status"
           :key="status"
-          class="flex items-center gap-1.5 text-ink-3"
+          class="flex items-center gap-1.5 text-on-surface-variant"
         >
-          <span class="w-1.5 h-1.5 rounded-full" :class="statusDotClass(String(status))" />
-          <span class="uppercase tracking-widest text-ink-4">{{ STATUS_LABEL[String(status)] || status }}</span>
-          <span class="text-ink-2">{{ count }}</span>
+          <span class="w-1.5 h-1.5 rounded-full" :class="statusDotClass(String(status))"></span>
+          {{ statusLabel(String(status)) }}
+          <span class="font-mono text-xs">{{ count }}</span>
         </span>
-        <span class="w-px h-3 bg-line" />
-        <span class="flex items-center gap-2 text-ink-3">
-          <span class="uppercase tracking-widest text-ink-4">progress</span>
-          <div class="w-32 h-px bg-line-strong relative">
+        <span class="w-px h-4 bg-border-subtle"></span>
+        <span class="flex items-center gap-2 text-on-surface-variant">
+          <span class="text-xs uppercase tracking-wider">执行进度</span>
+          <div class="w-32 h-1 bg-surface-container rounded-full overflow-hidden">
             <div
-              class="absolute left-0 top-0 h-px bg-ink transition-all duration-300"
+              class="h-full bg-ink transition-all"
               :style="{ width: `${summary.execution_progress * 100}%` }"
-            />
+            ></div>
           </div>
-          <span>{{ Math.round(summary.execution_progress * 100) }}%</span>
+          <span class="font-mono text-xs">{{ Math.round(summary.execution_progress * 100) }}%</span>
         </span>
       </div>
     </div>
 
-    <!-- Main: Sidebar + Table -->
+    <!-- Main -->
     <div class="flex-1 flex overflow-hidden relative">
-      <!-- Filter sidebar -->
-      <aside class="w-60 bg-surface border-r border-line overflow-y-auto p-gutter space-y-stack-md">
+      <!-- Sidebar filters -->
+      <aside class="w-64 bg-bg-off-white border-r border-border-subtle overflow-y-auto p-gutter space-y-stack-md">
         <div v-if="modules.length">
-          <h3 class="text-[10px] font-medium text-ink-4 uppercase tracking-widest mb-3">— Modules</h3>
-          <div class="space-y-1">
+          <h3 class="text-xs font-bold text-outline uppercase tracking-wider mb-3">模块</h3>
+          <div class="space-y-1.5">
             <label
               v-for="m in modules"
               :key="m.id"
-              class="flex items-center gap-2.5 text-sm cursor-pointer hover:text-ink py-1.5 transition"
+              class="flex items-center gap-2 text-sm cursor-pointer hover:text-ink py-1"
             >
-              <span
-                class="w-3.5 h-3.5 border flex items-center justify-center transition"
-                :class="filterModuleIds.has(m.id) ? 'border-ink bg-ink' : 'border-line hover:border-ink-3'"
-              >
-                <span v-if="filterModuleIds.has(m.id)" class="text-white text-[8px] leading-none">✓</span>
-              </span>
               <input
                 type="checkbox"
                 :checked="filterModuleIds.has(m.id)"
-                class="hidden"
+                class="rounded border-outline-variant"
                 @change="toggleSet(filterModuleIds, m.id)"
               />
-              <span :class="filterModuleIds.has(m.id) ? 'text-ink font-medium' : 'text-ink-3'">{{ m.name }}</span>
+              <span :class="filterModuleIds.has(m.id) ? 'text-ink font-medium' : 'text-on-surface-variant'">{{ m.name }}</span>
             </label>
           </div>
         </div>
 
         <div>
-          <h3 class="text-[10px] font-medium text-ink-4 uppercase tracking-widest mb-3">— Status</h3>
-          <div class="space-y-1">
+          <h3 class="text-xs font-bold text-outline uppercase tracking-wider mb-3">状态</h3>
+          <div class="space-y-1.5">
             <label
               v-for="s in ['draft', 'under_review', 'approved', 'rejected']"
               :key="s"
-              class="flex items-center gap-2.5 text-sm cursor-pointer hover:text-ink py-1.5 transition"
+              class="flex items-center gap-2 text-sm cursor-pointer hover:text-ink py-1"
             >
-              <span
-                class="w-3.5 h-3.5 border flex items-center justify-center transition"
-                :class="filterStatuses.has(s) ? 'border-ink bg-ink' : 'border-line hover:border-ink-3'"
-              >
-                <span v-if="filterStatuses.has(s)" class="text-white text-[8px] leading-none">✓</span>
-              </span>
-              <input type="checkbox" :checked="filterStatuses.has(s)" class="hidden" @change="toggleSet(filterStatuses, s)" />
-              <span class="w-1.5 h-1.5 rounded-full" :class="statusDotClass(s)" />
-              <span :class="filterStatuses.has(s) ? 'text-ink font-medium' : 'text-ink-3'">{{ STATUS_LABEL[s] }}</span>
+              <input
+                type="checkbox"
+                :checked="filterStatuses.has(s)"
+                class="rounded border-outline-variant"
+                @change="toggleSet(filterStatuses, s)"
+              />
+              <span class="w-1.5 h-1.5 rounded-full" :class="statusDotClass(s)"></span>
+              <span :class="filterStatuses.has(s) ? 'text-ink font-medium' : 'text-on-surface-variant'">{{ statusLabel(s) }}</span>
             </label>
           </div>
         </div>
 
         <div>
-          <h3 class="text-[10px] font-medium text-ink-4 uppercase tracking-widest mb-3">— Priority</h3>
-          <div class="grid grid-cols-4 gap-1">
+          <h3 class="text-xs font-bold text-outline uppercase tracking-wider mb-3">优先级</h3>
+          <div class="grid grid-cols-2 gap-2">
             <button
               v-for="p in ['P0', 'P1', 'P2', 'P3']"
               :key="p"
-              class="btn-active h-8 border text-xs font-mono tracking-wider transition-all duration-150"
+              class="py-1.5 border rounded-sm text-xs font-mono transition"
               :class="filterPriorities.has(p)
-                ? 'border-ink bg-ink text-white font-semibold'
-                : 'border-line text-ink-3 hover:border-ink-3 hover:text-ink'"
+                ? 'border-primary text-primary bg-primary-fixed font-bold'
+                : 'border-border-subtle text-on-surface-variant hover:border-outline'"
               @click="toggleSet(filterPriorities, p)"
             >
               {{ p }}
@@ -243,132 +248,127 @@ function relativeTime(iso: string): string {
         </div>
 
         <div>
-          <h3 class="text-[10px] font-medium text-ink-4 uppercase tracking-widest mb-3">— Result</h3>
-          <div class="space-y-1">
+          <h3 class="text-xs font-bold text-outline uppercase tracking-wider mb-3">执行结果</h3>
+          <div class="space-y-1.5">
             <label
               v-for="r in ['passed', 'failed', 'blocked', 'not_executed']"
               :key="r"
-              class="flex items-center gap-2.5 text-sm cursor-pointer hover:text-ink py-1.5 transition"
+              class="flex items-center gap-2 text-sm cursor-pointer hover:text-ink py-1"
             >
-              <span
-                class="w-3.5 h-3.5 border flex items-center justify-center transition"
-                :class="filterExecutionResults.has(r) ? 'border-ink bg-ink' : 'border-line hover:border-ink-3'"
-              >
-                <span v-if="filterExecutionResults.has(r)" class="text-white text-[8px] leading-none">✓</span>
-              </span>
-              <input type="checkbox" :checked="filterExecutionResults.has(r)" class="hidden" @change="toggleSet(filterExecutionResults, r)" />
-              <span class="w-1.5 h-1.5 rounded-full" :class="resultDotClass(r)" />
-              <span :class="filterExecutionResults.has(r) ? 'text-ink font-medium' : 'text-ink-3'">{{ RESULT_LABEL[r] }}</span>
+              <input
+                type="checkbox"
+                :checked="filterExecutionResults.has(r)"
+                class="rounded border-outline-variant"
+                @change="toggleSet(filterExecutionResults, r)"
+              />
+              <span class="w-1.5 h-1.5 rounded-full" :class="resultDotClass(r)"></span>
+              <span :class="filterExecutionResults.has(r) ? 'text-ink font-medium' : 'text-on-surface-variant'">{{ RESULT_LABEL[r] }}</span>
             </label>
           </div>
         </div>
       </aside>
 
       <!-- Table -->
-      <section class="flex-1 bg-surface flex flex-col overflow-hidden">
+      <section class="flex-1 bg-surface-container-lowest flex flex-col overflow-hidden">
         <div class="flex-1 overflow-y-auto">
           <table v-if="!loading && filteredCases.length" class="w-full text-left">
-            <thead class="sticky top-0 bg-surface-2 border-b border-line text-[10px] text-ink-4 uppercase tracking-widest font-medium">
-              <tr class="h-9">
-                <th class="px-4 w-10"><input type="checkbox" class="rounded-sm border-line" /></th>
+            <thead class="sticky top-0 bg-bg-off-white border-b border-border-subtle text-xs text-outline uppercase tracking-wider">
+              <tr class="h-10">
+                <th class="px-4 w-10"><input type="checkbox" class="rounded" /></th>
                 <th class="px-3 w-24">ID</th>
-                <th class="px-3 w-28">Module</th>
-                <th class="px-3">Title</th>
-                <th class="px-3 w-12 text-center">P</th>
-                <th class="px-3 w-24">Status</th>
-                <th class="px-3 w-20">Result</th>
-                <th class="px-3 w-20">Updated</th>
+                <th class="px-3 w-28">模块</th>
+                <th class="px-3">标题</th>
+                <th class="px-3 w-16 text-center">P</th>
+                <th class="px-3 w-24">状态</th>
+                <th class="px-3 w-20">结果</th>
+                <th class="px-3 w-20">更新</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-line">
+            <tbody class="divide-y divide-border-subtle">
               <tr
                 v-for="tc in filteredCases"
                 :key="tc.id"
-                class="hover:bg-surface-2 transition-colors duration-150 cursor-pointer h-11 group"
-                :class="drawerCase?.id === tc.id ? 'bg-surface-3' : ''"
+                class="hover:bg-bg-off-white transition-colors cursor-pointer h-11"
+                :class="drawerCase?.id === tc.id ? 'bg-primary-fixed/30' : ''"
                 @click="openDrawer(tc)"
               >
                 <td class="px-4 w-10" @click.stop>
                   <input
                     type="checkbox"
                     :checked="selectedIds.has(tc.id)"
-                    class="rounded-sm border-line"
+                    class="rounded"
                     @change="toggleSet(selectedIds, tc.id)"
                   />
                 </td>
-                <td class="px-3 w-24 font-mono text-xs text-ink-2 tracking-wider">{{ tc.code }}</td>
+                <td class="px-3 w-24 font-mono text-sm text-primary">{{ tc.code }}</td>
                 <td class="px-3 w-28">
-                  <span class="text-[10px] font-mono px-1.5 py-0.5 border border-line text-ink-3 uppercase tracking-wider">{{ tc.module_name }}</span>
+                  <span class="text-xs font-mono px-2 py-0.5 border border-border-subtle bg-bg-off-white rounded-sm">{{ tc.module_name }}</span>
                 </td>
-                <td class="px-3 text-sm text-ink truncate group-hover:underline decoration-line decoration-1 underline-offset-4">{{ tc.title }}</td>
-                <td class="px-3 w-12 text-center text-xs font-mono" :class="priorityClass(tc.priority)">{{ tc.priority }}</td>
-                <td class="px-3 w-24 text-xs">
-                  <span class="flex items-center gap-1.5 text-ink-3">
-                    <span class="w-1.5 h-1.5 rounded-full" :class="statusDotClass(tc.status)" />
-                    {{ STATUS_LABEL[tc.status] || tc.status }}
+                <td class="px-3 font-medium text-ink truncate">{{ tc.title }}</td>
+                <td class="px-3 w-16 text-center text-sm" :class="priorityClass(tc.priority)">{{ tc.priority }}</td>
+                <td class="px-3 w-24 text-sm">
+                  <span class="flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full" :class="statusDotClass(tc.status)"></span>
+                    <span class="text-on-surface-variant">{{ statusLabel(tc.status) }}</span>
                   </span>
                 </td>
-                <td class="px-3 w-20 text-xs font-medium tracking-wide" :class="resultTextClass(tc.latest_execution_result)">{{ resultLabel(tc.latest_execution_result) }}</td>
-                <td class="px-3 w-20 text-[11px] text-ink-4 font-mono tracking-wide">{{ relativeTime(tc.updated_at) }}</td>
+                <td class="px-3 w-20 text-sm font-semibold" :class="resultClass(tc.latest_execution_result)">{{ resultLabel(tc.latest_execution_result) }}</td>
+                <td class="px-3 w-20 text-xs text-outline">{{ relativeTime(tc.updated_at) }}</td>
               </tr>
             </tbody>
           </table>
-          <div v-else-if="loading" class="p-stack-xl text-center text-sm text-ink-4 font-mono tracking-wide">Loading…</div>
-          <div v-else class="p-stack-xl text-center">
-            <p class="text-sm text-ink-3 mb-2">No test cases</p>
-            <p class="text-xs text-ink-5 font-mono tracking-wide">
-              {{ testCases.length === 0 ? 'Upload SOW to auto-generate' : 'No match for current filters' }}
+          <div v-else-if="loading" class="p-stack-xl text-center text-on-surface-variant">加载中...</div>
+          <div v-else class="p-stack-xl text-center text-on-surface-variant">
+            <p class="mb-2">暂无测试用例</p>
+            <p class="text-xs text-gray-neutral">
+              {{ testCases.length === 0 ? '上传 SOW 文件后,AI 会自动生成' : '当前过滤条件下没有匹配的用例' }}
             </p>
           </div>
         </div>
 
-        <!-- Floating action bar -->
-        <Transition name="float">
-          <div
-            v-if="selectedIds.size > 0"
-            class="absolute bottom-8 left-1/2 -translate-x-1/2 bg-white border border-ink px-5 h-11 flex items-center gap-5 z-40 font-mono text-xs tracking-wider uppercase"
-          >
-            <span class="text-ink-3">selected: <span class="text-ink font-bold">{{ selectedIds.size }}</span></span>
-            <span class="w-px h-4 bg-line" />
-            <button class="btn-active text-ink-2 hover:text-ink transition flex items-center gap-1.5">
-              <span>▶</span> run test
-            </button>
-            <button class="btn-active text-ink-2 hover:text-ink transition">export</button>
-            <button class="btn-active text-danger hover:opacity-70 transition">delete</button>
-          </div>
-        </Transition>
+        <!-- Batch action bar -->
+        <div
+          v-if="selectedIds.size > 0"
+          class="absolute bottom-8 left-1/2 -translate-x-1/2 bg-white border border-border-subtle shadow-lg rounded-full px-6 py-3 flex items-center gap-6 z-40"
+        >
+          <span class="text-sm text-outline">已选 <span class="text-primary font-bold">{{ selectedIds.size }}</span> 条</span>
+          <div class="h-4 w-px bg-border-subtle"></div>
+          <button class="text-sm text-on-surface hover:text-primary transition">执行测试</button>
+          <button class="text-sm text-on-surface hover:text-primary transition">导出</button>
+          <button class="text-sm text-error hover:opacity-80 transition">删除</button>
+        </div>
       </section>
 
       <!-- Drawer -->
       <Transition name="drawer">
         <aside
           v-if="drawerOpen"
-          class="absolute right-0 top-0 h-full w-[480px] bg-white border-l border-line z-50 flex flex-col"
+          class="absolute right-0 top-0 h-full w-[480px] bg-white border-l border-border-subtle shadow-2xl z-50 flex flex-col"
         >
-          <div class="px-6 py-5 border-b border-line flex justify-between items-start">
+          <div class="p-6 border-b border-border-subtle flex justify-between items-start">
             <div class="min-w-0">
-              <div class="font-mono text-[11px] text-ink-4 mb-1.5 tracking-widest uppercase">{{ drawerCase?.code }}</div>
-              <h2 class="text-base font-semibold leading-snug text-ink">{{ drawerCase?.title }}</h2>
-              <div class="flex items-center gap-2 mt-3 text-[10px] font-mono tracking-wider uppercase">
-                <span class="px-1.5 py-0.5 border border-line text-ink-3">{{ drawerCase?.module_name }}</span>
+              <div class="font-mono text-sm text-primary mb-1">{{ drawerCase?.code }}</div>
+              <h2 class="text-lg font-semibold leading-snug">{{ drawerCase?.title }}</h2>
+              <div class="flex items-center gap-2 mt-2 text-xs text-on-surface-variant">
+                <span class="font-mono px-1.5 py-0.5 border border-border-subtle bg-bg-off-white rounded-sm">{{ drawerCase?.module_name }}</span>
                 <span :class="priorityClass(drawerCase?.priority || 'P2')">{{ drawerCase?.priority }}</span>
-                <span class="flex items-center gap-1 text-ink-3">
-                  <span class="w-1.5 h-1.5 rounded-full" :class="statusDotClass(drawerCase?.status || 'draft')" />
-                  {{ STATUS_LABEL[drawerCase?.status || 'draft'] }}
+                <span class="flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full" :class="statusDotClass(drawerCase?.status || 'draft')"></span>
+                  {{ statusLabel(drawerCase?.status || 'draft') }}
                 </span>
               </div>
             </div>
             <button
-              class="btn-active w-7 h-7 border border-line hover:border-ink transition flex items-center justify-center text-ink-3 hover:text-ink"
+              class="p-2 hover:bg-bg-off-white rounded-full transition text-lg leading-none"
               @click="drawerOpen = false"
             >
               ×
             </button>
           </div>
-          <div class="flex-1 overflow-y-auto p-6">
-            <p class="text-sm text-ink-3 leading-relaxed">详情 / 执行历史 / 评审 三个 tab 将在阶段 3 实装。</p>
-            <p class="mt-4 text-[10px] font-mono text-ink-5 tracking-widest uppercase">
-              ── test_case_id: {{ drawerCase?.id }} ──
+          <div class="flex-1 overflow-y-auto p-6 text-sm text-on-surface-variant">
+            <p>详情 / 执行历史 / 评审 三个 tab 将在 Week 3 阶段 3 实装</p>
+            <p class="mt-stack-md text-xs font-mono text-gray-neutral">
+              test_case_id: {{ drawerCase?.id }}
             </p>
           </div>
         </aside>
@@ -380,19 +380,10 @@ function relativeTime(iso: string): string {
 <style scoped>
 .drawer-enter-active,
 .drawer-leave-active {
-  transition: transform 180ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .drawer-enter-from,
 .drawer-leave-to {
   transform: translateX(100%);
-}
-.float-enter-active,
-.float-leave-active {
-  transition: all 150ms ease-out;
-}
-.float-enter-from,
-.float-leave-to {
-  opacity: 0;
-  transform: translate(-50%, 8px);
 }
 </style>

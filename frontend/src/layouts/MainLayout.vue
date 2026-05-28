@@ -31,11 +31,13 @@ function avatarChar(): string {
 
 <template>
   <div class="min-h-screen bg-surface">
-    <header class="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
-      <div class="max-w-screen-2xl mx-auto px-margin-page h-14 flex items-center justify-between">
-        <div class="flex items-center gap-10">
-          <RouterLink to="/" class="flex items-center gap-2 font-bold text-base tracking-tight text-ink">
-            <span class="w-2 h-2 border border-ink" />
+    <header
+      class="sticky top-0 z-30 border-b border-border-subtle backdrop-blur"
+      style="background: rgba(255, 255, 255, 0.85)"
+    >
+      <div class="max-w-[1280px] mx-auto px-margin-page h-[60px] flex items-center justify-between">
+        <div class="flex items-center gap-12">
+          <RouterLink to="/" class="font-display font-bold text-[17px] tracking-tight">
             TestFlow
           </RouterLink>
           <nav class="flex items-center gap-1 text-sm">
@@ -62,13 +64,10 @@ function avatarChar(): string {
             </RouterLink>
           </nav>
         </div>
-        <div class="flex items-center gap-3">
-          <span class="text-xs text-ink-4 font-mono tracking-wide hidden md:inline">
-            {{ auth.user?.username ?? '' }}
-          </span>
+        <div class="flex items-center gap-4">
           <button
-            class="btn-active w-8 h-8 border border-ink text-ink hover:bg-ink hover:text-white transition-all duration-150 flex items-center justify-center text-xs font-medium tracking-wider"
-            :title="`点击登出 · ${auth.user?.username ?? ''}`"
+            class="w-7 h-7 rounded-full bg-ink text-white flex items-center justify-center text-xs font-semibold hover:opacity-80 transition"
+            :title="`${auth.user?.username ?? ''} · 点击登出`"
             @click="handleLogout"
           >
             {{ avatarChar() }}
@@ -85,26 +84,26 @@ function avatarChar(): string {
 
 <style scoped>
 .nav-item {
-  position: relative;
   padding: 6px 14px;
-  color: #525252;
-  letter-spacing: 0.01em;
+  color: #475569;
+  border-radius: 9999px;
   transition: color 150ms;
 }
 .nav-item:hover {
-  color: #0a0a0a;
+  color: #0f172a;
 }
 .nav-item.active {
-  color: #0a0a0a;
+  color: #0f172a;
   font-weight: 600;
+  position: relative;
 }
 .nav-item.active::after {
   content: '';
   position: absolute;
   left: 14px;
   right: 14px;
-  bottom: -17px;
-  height: 1.5px;
-  background: #0a0a0a;
+  bottom: -19px;
+  height: 2px;
+  background: #0f172a;
 }
 </style>

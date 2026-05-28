@@ -1,67 +1,97 @@
 /** @type {import('tailwindcss').Config}
- *  线条描边风格:灰阶层级 + 1-2px 线框 + 极少实色填充
- *  状态色仅在小 dot 使用,避免大面积色块
+ *  设计 token 抄自 docs/design/visual_outline/DESIGN.md(Material Design 3 风格)
+ *  双色强调:primary-container(蓝 #2563eb)+ secondary-container(橙 #fd651e)
  */
 export default {
-  content: ['./index.html', './src/**/*.{vue,ts,tsx}'],
+  content: [
+    './index.html',
+    './src/**/*.{vue,ts,tsx}',
+  ],
   theme: {
     extend: {
       colors: {
-        // 灰阶 ink 层级(从深到浅,8 阶)
-        ink: {
-          DEFAULT: '#0a0a0a',
-          2: '#262626',
-          3: '#525252',
-          4: '#737373',
-          5: '#a3a3a3',
-          6: '#d4d4d4',
-        },
-        // 线条(边框)层级
-        line: {
-          DEFAULT: '#e5e5e5',
-          2: '#f5f5f5',
-          strong: '#a3a3a3',
-        },
-        // 背景层级(都偏中性,不带紫)
-        surface: {
-          DEFAULT: '#ffffff',
-          2: '#fafafa',
-          3: '#f5f5f5',
-        },
-        // 状态点专用(不做实色填充按钮)
+        // Surface 层(纯白主题:全部 #ffffff / 中性灰,无紫调)
+        background: '#ffffff',
+        surface: '#ffffff',
+        'surface-dim': '#f3f4f6',
+        'surface-bright': '#ffffff',
+        'surface-container-lowest': '#ffffff',
+        'surface-container-low': '#ffffff',
+        'surface-container': '#ffffff',
+        'surface-container-high': '#f9fafb',
+        'surface-container-highest': '#f3f4f6',
+        'surface-variant': '#f9fafb',
+        'surface-tint': '#0053db',
+        'on-surface': '#0f172a',
+        'on-surface-variant': '#475569',
+        'on-background': '#0f172a',
+        'inverse-surface': '#2e3039',
+        'inverse-on-surface': '#f9fafb',
+        outline: '#64748b',
+        'outline-variant': '#e5e7eb',
+        'border-subtle': '#e5e7eb',
+        'bg-off-white': '#ffffff',
+
+        // Primary(蓝)
+        primary: '#004ac6',
+        'on-primary': '#ffffff',
+        'primary-container': '#2563eb',
+        'on-primary-container': '#ffffff',
+        'primary-fixed': '#dbe1ff',
+        'primary-fixed-dim': '#b4c5ff',
+        'on-primary-fixed': '#00174b',
+        'on-primary-fixed-variant': '#003ea8',
+        'inverse-primary': '#b4c5ff',
+
+        // Secondary(橙)
+        secondary: '#a73a00',
+        'on-secondary': '#ffffff',
+        'secondary-container': '#fd651e',
+        'on-secondary-container': '#571a00',
+        'secondary-fixed': '#ffdbce',
+        'secondary-fixed-dim': '#ffb599',
+        'on-secondary-fixed': '#370e00',
+        'on-secondary-fixed-variant': '#7f2b00',
+
+        // Tertiary(备用)
+        tertiary: '#943700',
+        'on-tertiary': '#ffffff',
+        'tertiary-container': '#bc4800',
+        'on-tertiary-container': '#ffede6',
+        'tertiary-fixed': '#ffdbcd',
+        'tertiary-fixed-dim': '#ffb596',
+        'on-tertiary-fixed': '#360f00',
+        'on-tertiary-fixed-variant': '#7d2d00',
+
+        // Error / Success
+        error: '#ba1a1a',
+        'on-error': '#ffffff',
+        'error-container': '#ffdad6',
+        'on-error-container': '#93000a',
         success: '#16a34a',
-        warning: '#ca8a04',
-        danger: '#dc2626',
-        info: '#2563eb',
-      },
-      fontFamily: {
-        sans: ['Inter', 'PingFang SC', 'system-ui', 'sans-serif'],
-        mono: ['JetBrains Mono', 'monospace'],
-      },
-      letterSpacing: {
-        DEFAULT: '0.005em',
-        wide: '0.02em',
-        wider: '0.05em',
-        widest: '0.1em',
+
+        // 别名
+        ink: '#0f172a',
+        'gray-neutral': '#94a3b8',
       },
       borderRadius: {
-        DEFAULT: '2px',
-        sm: '2px',
-        md: '4px',
-        lg: '6px',
-        xl: '8px',
+        DEFAULT: '0.25rem',
+        lg: '0.5rem',
+        xl: '0.75rem',
         full: '9999px',
-      },
-      transitionDuration: {
-        DEFAULT: '150ms',
       },
       spacing: {
         'stack-sm': '0.75rem',
         'stack-md': '1.5rem',
         'stack-xl': '3rem',
         gutter: '1.5rem',
-        'inset-card': '1.5rem',
+        'inset-card': '2rem',
         'margin-page': '4rem',
+      },
+      fontFamily: {
+        sans: ['Inter', 'PingFang SC', 'system-ui', 'sans-serif'],
+        display: ['Outfit', 'Inter', 'PingFang SC', 'sans-serif'],
+        mono: ['JetBrains Mono', 'monospace'],
       },
     },
   },

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&family=Outfit:wght@400;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -11,49 +11,21 @@ html, body, #app {
 body {
   font-family: 'Inter', 'PingFang SC', system-ui, -apple-system, sans-serif;
   letter-spacing: 0.005em;
-  color: #0a0a0a;
+  color: #0f172a;
   background: #ffffff;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* 点阵网格背景(辅助元素,用 .grid-dots 启用) */
-.grid-dots {
-  background-image: radial-gradient(circle, #e5e5e5 1px, transparent 1px);
-  background-size: 16px 16px;
-}
-
-/* 细网格(用 .grid-lines) */
-.grid-lines {
-  background-image:
-    linear-gradient(to right, rgba(0, 0, 0, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(0, 0, 0, 0.04) 1px, transparent 1px);
-  background-size: 32px 32px;
-}
-
-/* 滚动条:细线、灰阶 */
+/* 全局滚动条 */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #d4d4d4;
+  background: #e5e7eb;
+  border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #a3a3a3;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-/* 反色选择,呼应黑底白字 */
-::selection {
-  background: #0a0a0a;
-  color: #ffffff;
-}
-
-/* 通用 active 短促收敛(120-180ms) */
-.btn-active:active {
-  transform: scale(0.98);
-  transition: transform 120ms;
+  background: #94a3b8;
 }
