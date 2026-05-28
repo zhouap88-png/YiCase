@@ -24,6 +24,10 @@ frontend/dist/
 .env.*.local
 !.env.example
 
+# Docker local override(本地开发用,例如接入外部 LLM 网络)
+docker-compose.override.yml
+docker-compose.override.yaml
+
 # Editor
 .idea/
 .vscode/
