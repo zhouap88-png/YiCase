@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     secret_key: str = "changeme"
     access_token_expire_minutes: int = 60 * 24 * 7  # 7 天
 
+    # 文件上传
+    upload_dir: str = "./uploads"
+    max_upload_size_mb: int = 50
+
     # LLM
     openai_api_key: str | None = None
     openai_base_url: str = "https://api.openai.com/v1"
