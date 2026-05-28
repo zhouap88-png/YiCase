@@ -4,10 +4,11 @@ from typing import Any
 
 from jose import JWTError, jwt
 from pwdlib import PasswordHash
+from pwdlib.hashers.bcrypt import BcryptHasher
 
 from app.config import settings
 
-_password_hash = PasswordHash.recommended()
+_password_hash = PasswordHash((BcryptHasher(),))
 
 ALGORITHM = "HS256"
 
