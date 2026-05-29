@@ -4,6 +4,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import * as projectsApi from '@/api/projects'
 import * as testCasesApi from '@/api/testCases'
 import * as executionsApi from '@/api/executions'
+import { setHeaderCrumbs } from '@/composables/appHeader'
 
 const props = defineProps<{ projectId: string }>()
 const router = useRouter()
@@ -58,6 +59,8 @@ async function loadAll() {
     project.value = proj
     summary.value = sum
     testCases.value = cases
+    // 项目上下文提到顶栏(避免页面内再占一行)
+    setHeaderCrumbs([{ label: '工作台', to: '/' }, { label: proj.name }])
   } catch (e: any) {
     if (e?.response?.status === 404) router.push('/')
   } finally {
@@ -150,18 +153,6 @@ function relTime(iso: string): string {
 
 <template>
   <div class="flex flex-col h-[calc(100vh-69px)]">
-    <!-- 面包屑 + 项目名 -->
-    <div v-if="project" class="border-b border-border-subtle px-margin-page py-4 bg-white">
-      <div class="max-w-screen-2xl mx-auto">
-        <div class="flex items-center gap-2 text-xs text-gray-neutral font-mono mb-1.5">
-          <RouterLink to="/" class="hover:text-ink">工作台</RouterLink>
-          <span>/</span>
-          <span>{{ project.name }}</span>
-        </div>
-        <h1 class="font-headline-md text-headline-md tracking-tight">{{ project.name }}</h1>
-      </div>
-    </div>
-
     <!-- 子导航 tabs -->
     <div class="border-b border-border-subtle px-margin-page bg-white">
       <div class="max-w-screen-2xl mx-auto flex items-center h-12 gap-8">

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { clearHeaderCrumbs, headerCrumbs } from '@/composables/appHeader'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -17,6 +18,9 @@ onMounted(async () => {
     }
   }
 })
+
+// 路由切换时清空上一页设置的面包屑,回退到默认标题
+watch(() => route.fullPath, () => clearHeaderCrumbs())
 
 function handleLogout() {
   auth.logout()
@@ -86,8 +90,29 @@ const currentName = computed(() => route.name as string)
         class="flex justify-between items-center w-full px-margin-page py-4 max-w-screen-2xl mx-auto border-b border-border-subtle sticky top-0 z-40"
         style="background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(8px)"
       >
-        <div class="flex items-center gap-3">
-          <span class="font-headline-md text-headline-md font-bold tracking-tight text-ink">{{ pageTitle }}</span>
+        <div class="flex items-center gap-2 min-w-0">
+          <!-- 页面设置了面包屑则用之(最后一项为标题),否则回退默认标题 -->
+          <template v-if="headerCrumbs.length">
+            <template v-for="(c, i) in headerCrumbs" :key="i">
+              <RouterLink
+                v-if="c.to && i < headerCrumbs.length - 1"
+                :to="c.to"
+                class="font-mono text-label-mono text-outline hover:text-ink shrink-0"
+              >
+                {{ c.label }}
+              </RouterLink>
+              <span
+                v-else
+                class="font-headline-md text-headline-md font-bold tracking-tight text-ink truncate"
+              >
+                {{ c.label }}
+              </span>
+              <span v-if="i < headerCrumbs.length - 1" class="text-gray-neutral shrink-0">/</span>
+            </template>
+          </template>
+          <span v-else class="font-headline-md text-headline-md font-bold tracking-tight text-ink">
+            {{ pageTitle }}
+          </span>
         </div>
         <div class="flex items-center gap-4">
           <button class="text-on-surface-variant hover:bg-gray-100 p-2 rounded-full transition-all" title="通知">
