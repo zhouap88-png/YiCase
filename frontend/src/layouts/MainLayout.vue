@@ -28,21 +28,21 @@ function avatarChar(): string {
   return name.charAt(0).toUpperCase()
 }
 
-// 左侧主导航(设计稿:Dashboard / Active SOWs / Test Suites / Audit Log)
+// 左侧主导航(全中文,映射真实路由)
 const sideNav = [
-  { name: 'dashboard', to: '/', icon: 'dashboard', label: 'Dashboard', sub: '工作台' },
-  { name: 'sow-upload', to: '/sow/upload', icon: 'description', label: 'Active SOWs', sub: 'SOW 文档' },
-  { name: 'projects', to: '/', icon: 'biotech', label: 'Test Suites', sub: '测试套件' },
-  { name: 'ai-settings', to: '/ai-settings', icon: 'tune', label: 'AI Config', sub: 'AI 配置' },
+  { name: 'dashboard', to: '/', icon: 'dashboard', label: '工作台' },
+  { name: 'sow-upload', to: '/sow/upload', icon: 'description', label: '上传分析' },
+  { name: 'ai-settings', to: '/ai-settings', icon: 'tune', label: 'AI 配置' },
 ] as const
 
-// 顶部 section tabs(随当前页高亮)
-const topTabs = [
-  { name: 'dashboard', to: '/', label: 'Workbench' },
-  { name: 'sow-upload', to: '/sow/upload', label: 'Projects' },
-  { name: 'ai-settings', to: '/ai-settings', label: 'AI Config' },
-] as const
-
+// 顶栏显示的当前页面名(上下文指示,不再重复导航)
+const PAGE_TITLE: Record<string, string> = {
+  dashboard: '工作台',
+  workbench: '用例工作台',
+  'sow-upload': '上传分析',
+  'ai-settings': 'AI 配置',
+}
+const pageTitle = computed(() => PAGE_TITLE[route.name as string] || 'TestFlow')
 const currentName = computed(() => route.name as string)
 </script>
 
@@ -52,7 +52,7 @@ const currentName = computed(() => route.name as string)
     <aside class="fixed left-0 top-0 h-full w-72 flex flex-col p-gutter bg-white border-r border-border-subtle z-50">
       <RouterLink to="/" class="mb-stack-xl block">
         <h1 class="font-headline-md text-headline-md text-ink mb-1">TestFlow</h1>
-        <p class="font-mono text-label-mono text-outline tracking-wide">AI Document Analysis</p>
+        <p class="font-mono text-label-mono text-outline tracking-wide">AI 文档分析</p>
       </RouterLink>
 
       <nav class="flex-1 space-y-1">
@@ -66,7 +66,7 @@ const currentName = computed(() => route.name as string)
             : 'text-on-surface-variant hover:bg-gray-50'"
         >
           <span class="material-symbols-outlined text-[20px]">{{ item.icon }}</span>
-          <span class="font-mono text-label-mono">{{ item.label }}</span>
+          <span class="font-body-sm">{{ item.label }}</span>
         </RouterLink>
       </nav>
 
@@ -75,37 +75,30 @@ const currentName = computed(() => route.name as string)
         class="mt-auto bg-primary text-on-primary font-label-caps text-label-caps py-4 flex items-center justify-center gap-2 hover:shadow-lg transition-all active:scale-95"
       >
         <span class="material-symbols-outlined text-[20px]">add</span>
-        New Analysis
+        新建分析
       </RouterLink>
     </aside>
 
     <!-- 主内容区 -->
     <div class="ml-72 min-h-screen relative dot-pattern">
-      <!-- 顶部 App Bar -->
+      <!-- 顶部 App Bar:左=当前页标题(上下文),右=工具 -->
       <header
         class="flex justify-between items-center w-full px-margin-page py-4 max-w-screen-2xl mx-auto border-b border-border-subtle sticky top-0 z-40"
         style="background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(8px)"
       >
-        <nav class="hidden md:flex items-center gap-6">
-          <RouterLink
-            v-for="tab in topTabs"
-            :key="tab.label"
-            :to="tab.to"
-            class="font-label-caps text-label-caps pb-4 -mb-4 transition-colors duration-200"
-            :class="currentName === tab.name
-              ? 'text-primary border-b-2 border-primary'
-              : 'text-on-surface-variant hover:text-primary'"
-          >
-            {{ tab.label }}
-          </RouterLink>
-        </nav>
+        <div class="flex items-center gap-3">
+          <span class="font-headline-md text-headline-md font-bold tracking-tight text-ink">{{ pageTitle }}</span>
+        </div>
         <div class="flex items-center gap-4">
-          <button class="text-on-surface-variant hover:bg-gray-100 p-2 rounded-full transition-all">
+          <button class="text-on-surface-variant hover:bg-gray-100 p-2 rounded-full transition-all" title="通知">
             <span class="material-symbols-outlined text-[20px]">notifications</span>
           </button>
+          <span class="font-body-sm text-on-surface-variant hidden md:inline">
+            {{ auth.user?.full_name || auth.user?.username || '' }}
+          </span>
           <button
             class="h-9 w-9 rounded-full bg-ink text-white flex items-center justify-center text-sm font-semibold hover:opacity-80 transition active:scale-95"
-            :title="`点击登出 · ${auth.user?.username ?? ''}`"
+            title="点击登出"
             @click="handleLogout"
           >
             {{ avatarChar() }}
