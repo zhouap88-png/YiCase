@@ -144,7 +144,7 @@ function relativeTime(iso: string): string {
 </script>
 
 <template>
-  <div class="flex flex-col h-[calc(100vh-60px)]">
+  <div class="flex flex-col h-[calc(100vh-69px)]">
     <!-- Project header -->
     <div v-if="project" class="bg-surface border-b border-border-subtle px-margin-page py-4">
       <div class="max-w-screen-2xl mx-auto">
@@ -153,7 +153,7 @@ function relativeTime(iso: string): string {
           <span>/</span>
           <span>{{ project.name }}</span>
         </div>
-        <h1 class="font-display text-2xl font-bold tracking-tight">{{ project.name }}</h1>
+        <h1 class="font-headline-md text-headline-md tracking-tight">{{ project.name }}</h1>
       </div>
     </div>
 

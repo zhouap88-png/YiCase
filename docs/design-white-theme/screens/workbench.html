@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+
+<html lang="zh-Hans"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>TestFlow Case Workbench</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "background": "#ffffff",
+                    "outline-variant": "#e2e8f0",
+                    "primary-container": "#2563eb",
+                    "error": "#ba1a1a",
+                    "secondary-container": "#fd651e",
+                    "on-secondary-fixed": "#370e00",
+                    "secondary-fixed": "#ffdbce",
+                    "inverse-surface": "#2e3039",
+                    "on-primary-container": "#eeefff",
+                    "primary-fixed-dim": "#b4c5ff",
+                    "surface-dim": "#f1f5f9",
+                    "on-secondary-fixed-variant": "#7f2b00",
+                    "border-subtle": "#f1f5f9",
+                    "on-tertiary-fixed-variant": "#7d2d00",
+                    "on-tertiary": "#ffffff",
+                    "surface-container": "#ffffff",
+                    "on-primary-fixed": "#00174b",
+                    "inverse-on-surface": "#f0f0fb",
+                    "inverse-primary": "#b4c5ff",
+                    "surface-container-lowest": "#ffffff",
+                    "on-surface": "#1e293b",
+                    "primary-fixed": "#dbe1ff",
+                    "on-error": "#ffffff",
+                    "on-tertiary-container": "#ffede6",
+                    "secondary": "#a73a00",
+                    "surface-container-low": "#ffffff",
+                    "on-secondary-container": "#571a00",
+                    "surface": "#ffffff",
+                    "on-secondary": "#ffffff",
+                    "on-error-container": "#93000a",
+                    "on-tertiary-fixed": "#360f00",
+                    "bg-off-white": "#ffffff",
+                    "tertiary-fixed": "#ffdbcd",
+                    "tertiary-container": "#bc4800",
+                    "surface-variant": "#f8fafc",
+                    "surface-container-highest": "#f1f5f9",
+                    "outline": "#64748b",
+                    "success": "#16a34a",
+                    "error-container": "#ffdad6",
+                    "surface-container-high": "#f8fafc",
+                    "on-surface-variant": "#475569",
+                    "surface-tint": "#2563eb",
+                    "secondary-fixed-dim": "#ffb599",
+                    "ink": "#0f172a",
+                    "tertiary": "#943700",
+                    "primary": "#2563eb",
+                    "on-background": "#1e293b",
+                    "tertiary-fixed-dim": "#ffb596",
+                    "surface-bright": "#ffffff",
+                    "on-primary": "#ffffff",
+                    "on-primary-fixed-variant": "#1d4ed8",
+                    "gray-neutral": "#94a3b8"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.25rem",
+                    "lg": "0.5rem",
+                    "xl": "0.75rem",
+                    "full": "9999px"
+            },
+            "spacing": {
+                    "stack-md": "1.5rem",
+                    "margin-page": "4rem",
+                    "stack-xl": "3rem",
+                    "stack-sm": "0.75rem",
+                    "gutter": "1.5rem",
+                    "inset-card": "2rem"
+            },
+            "fontFamily": {
+                    "headline-lg": ["Inter"],
+                    "body-md": ["Inter"],
+                    "body-lg": ["Inter"],
+                    "body-sm": ["Inter"],
+                    "label-caps": ["Inter"],
+                    "headline-md": ["Inter"],
+                    "headline-xl": ["Inter"],
+                    "label-mono": ["JetBrains Mono"]
+            },
+            "fontSize": {
+                    "headline-lg": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600"}],
+                    "body-md": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
+                    "body-lg": ["18px", {"lineHeight": "28px", "fontWeight": "400"}],
+                    "body-sm": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+                    "label-caps": ["12px", {"lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "700"}],
+                    "headline-md": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
+                    "headline-xl": ["40px", {"lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+                    "label-mono": ["13px", {"lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500"}]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+            vertical-align: middle;
+        }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* Analysis Chip Style */
+        .analysis-chip {
+            @apply font-label-mono text-label-mono px-2 py-0.5 border border-slate-200 bg-slate-50 rounded-sm;
+        }
+
+        /* Transition for Drawer */
+        #detail-drawer {
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+    </style>
+</head>
+<body class="bg-white text-on-surface font-body-md overflow-hidden h-screen flex flex-col">
+<!-- Top Navigation Bar -->
+<header class="bg-white border-b border-slate-100 z-50">
+<div class="flex justify-between items-center w-full px-margin-page py-4 max-w-screen-2xl mx-auto">
+<div class="flex items-center gap-8">
+<span class="font-headline-md text-headline-md font-bold tracking-tight text-ink">TestFlow</span>
+<nav class="hidden md:flex items-center gap-6">
+<a class="font-body-md text-on-surface-variant hover:text-primary transition-colors" href="#">Workbench</a>
+<a class="font-body-md text-primary border-b-2 border-primary pb-4" href="#">Projects</a>
+<a class="font-body-md text-on-surface-variant hover:text-primary transition-colors" href="#">AI Config</a>
+<a class="font-body-md text-on-surface-variant hover:text-primary transition-colors" href="#">Settings</a>
+</nav>
+</div>
+<div class="flex items-center gap-4">
+<button class="p-2 hover:bg-slate-50 rounded-full transition-all">
+<span class="material-symbols-outlined">notifications</span>
+</button>
+<div class="w-8 h-8 rounded-full overflow-hidden border border-slate-200">
+<img alt="User Profile" data-alt="A professional corporate headshot of a software engineer for a tech company user profile. The lighting is clean and bright, characteristic of a modern office environment. The style is minimalist with a shallow depth of field, focusing on a friendly, approachable face with a neutral gray background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC3kYEtY6XsLit8BVE7euWPHbnaaiGdz-5NPmIUmvXD5JQyTY8UEntBHQvt-btwgl99t8Vd0NHfa22WW_etx7G-_naJl6RiPu2yMmHteh_YlDNE31IZYlJ8FvJ5DfsxAflValKR-tVbVTHPbiccbojpq5s-GOACjvRw3VCl44trQSWKf0WjwbtgzMPn5yDQzs5Ncbaj7-mkOR0NwmGOcXYO7PWqY4U9Vk6yVWxQsvJIdrsS2Ugi5mGs4t5F9OMFv1mstwcUwKm3BKc"/>
+</div>
+</div>
+</div>
+</header>
+<!-- Sub-navigation for Workbench Context -->
+<div class="bg-white border-b border-slate-100 px-margin-page">
+<div class="max-w-screen-2xl mx-auto flex items-center h-12 gap-8">
+<a class="font-label-caps text-label-caps text-on-surface-variant hover:text-primary tracking-widest uppercase" href="#">Overview / 概览</a>
+<a class="font-label-caps text-label-caps text-primary border-b-2 border-primary h-full flex items-center tracking-widest uppercase" href="#">Cases / 测试用例</a>
+<a class="font-label-caps text-label-caps text-on-surface-variant hover:text-primary tracking-widest uppercase" href="#">Documents / 文档</a>
+<a class="font-label-caps text-label-caps text-on-surface-variant hover:text-primary tracking-widest uppercase" href="#">Settings / 设置</a>
+</div>
+</div>
+<!-- Main Workspace -->
+<main class="flex-1 flex overflow-hidden relative">
+<!-- Left Sidebar: Filters -->
+<aside class="w-72 border-r border-slate-100 bg-white overflow-y-auto p-gutter flex flex-col gap-8">
+<div class="space-y-4">
+<h3 class="font-label-caps text-label-caps text-outline uppercase tracking-wider">Modules / 模块</h3>
+<div class="flex flex-col gap-2">
+<label class="flex items-center gap-3 px-3 py-2 rounded-lg bg-blue-50 text-primary font-semibold cursor-pointer">
+<input checked="" class="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary" type="checkbox"/>
+<span class="font-body-sm">All Modules / 全部</span>
+</label>
+<label class="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-slate-50 transition-all cursor-pointer">
+<input class="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary" type="checkbox"/>
+<span class="font-body-sm text-on-surface-variant">Authentication / 认证</span>
+</label>
+<label class="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-slate-50 transition-all cursor-pointer">
+<input class="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary" type="checkbox"/>
+<span class="font-body-sm text-on-surface-variant">Orders / 订单管理</span>
+</label>
+<label class="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-slate-50 transition-all cursor-pointer">
+<input class="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary" type="checkbox"/>
+<span class="font-body-sm text-on-surface-variant">Payments / 支付</span>
+</label>
+</div>
+</div>
+<div class="space-y-4">
+<h3 class="font-label-caps text-label-caps text-outline uppercase tracking-wider">Status / 状态</h3>
+<div class="flex flex-col gap-2">
+<button class="flex items-center gap-2 text-body-sm text-on-surface-variant hover:text-primary px-2">
+<span class="w-1.5 h-1.5 rounded-full bg-success"></span> Completed / 已完成
+                    </button>
+<button class="flex items-center gap-2 text-body-sm text-on-surface-variant hover:text-primary px-2">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary-container"></span> In Progress / 进行中
+                    </button>
+<button class="flex items-center gap-2 text-body-sm text-on-surface-variant hover:text-primary px-2">
+<span class="w-1.5 h-1.5 rounded-full bg-gray-neutral"></span> Draft / 草稿
+                    </button>
+</div>
+</div>
+<div class="space-y-4">
+<h3 class="font-label-caps text-label-caps text-outline uppercase tracking-wider">Priority / 优先级</h3>
+<div class="grid grid-cols-2 gap-2">
+<button class="analysis-chip text-center py-2 hover:border-primary hover:bg-white transition-all">P0</button>
+<button class="analysis-chip text-center py-2 hover:border-primary hover:bg-white transition-all">P1</button>
+<button class="analysis-chip text-center py-2 hover:border-primary hover:bg-white transition-all">P2</button>
+<button class="analysis-chip text-center py-2 hover:border-primary hover:bg-white transition-all">P3</button>
+</div>
+</div>
+</aside>
+<!-- Center: High-Density Table -->
+<section class="flex-1 bg-white relative overflow-hidden flex flex-col">
+<!-- Table Header -->
+<div class="border-b border-slate-100 bg-white">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="text-label-caps text-outline uppercase">
+<th class="px-6 py-4 w-12"><input class="rounded border-slate-300" type="checkbox"/></th>
+<th class="px-4 py-4 w-24">ID</th>
+<th class="px-4 py-4 w-32">Module / 模块</th>
+<th class="px-4 py-4">Title / 标题</th>
+<th class="px-4 py-4 w-24">Priority</th>
+<th class="px-4 py-4 w-32">Status / 状态</th>
+<th class="px-4 py-4 w-32">Result / 结果</th>
+<th class="px-4 py-4 w-32">Updated / 更新</th>
+</tr>
+</thead>
+</table>
+</div>
+<!-- Table Body -->
+<div class="flex-1 overflow-y-auto hide-scrollbar">
+<table class="w-full text-left border-collapse">
+<tbody class="divide-y divide-slate-100">
+<!-- Row 1 -->
+<tr class="hover:bg-slate-50 transition-colors cursor-pointer group" onclick="openDrawer('TC-1024')">
+<td class="px-6 py-4 w-12"><input class="rounded border-slate-300" type="checkbox"/></td>
+<td class="px-4 py-4 w-24 font-label-mono text-primary">TC-1024</td>
+<td class="px-4 py-4 w-32"><span class="analysis-chip">AUTH</span></td>
+<td class="px-4 py-4 font-medium truncate max-w-xs text-ink">用户登录：验证多因子认证流程 (MFA)</td>
+<td class="px-4 py-4 w-24"><span class="text-error font-bold">P0</span></td>
+<td class="px-4 py-4 w-32">
+<span class="flex items-center gap-1.5 text-body-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-success"></span> Completed
+                                </span>
+</td>
+<td class="px-4 py-4 w-32 text-success font-semibold text-body-sm">Passed</td>
+<td class="px-4 py-4 w-32 text-outline text-body-sm">2h ago</td>
+</tr>
+<!-- Row 2 -->
+<tr class="hover:bg-slate-50 transition-colors cursor-pointer group" onclick="openDrawer('TC-1025')">
+<td class="px-6 py-4 w-12"><input class="rounded border-slate-300" type="checkbox"/></td>
+<td class="px-4 py-4 w-24 font-label-mono text-primary">TC-1025</td>
+<td class="px-4 py-4 w-32"><span class="analysis-chip">ORDER</span></td>
+<td class="px-4 py-4 font-medium truncate max-w-xs text-ink">订单创建：库存不足时的异常处理</td>
+<td class="px-4 py-4 w-24">P1</td>
+<td class="px-4 py-4 w-32">
+<span class="flex items-center gap-1.5 text-body-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary-container"></span> In Progress
+                                </span>
+</td>
+<td class="px-4 py-4 w-32 text-outline text-body-sm">-</td>
+<td class="px-4 py-4 w-32 text-outline text-body-sm">5h ago</td>
+</tr>
+<!-- Row 3 -->
+<tr class="hover:bg-slate-50 transition-colors cursor-pointer group" onclick="openDrawer('TC-1026')">
+<td class="px-6 py-4 w-12"><input class="rounded border-slate-300" type="checkbox"/></td>
+<td class="px-4 py-4 w-24 font-label-mono text-primary">TC-1026</td>
+<td class="px-4 py-4 w-32"><span class="analysis-chip">PAY</span></td>
+<td class="px-4 py-4 font-medium truncate max-w-xs text-ink">支付网关：信用卡过期响应验证</td>
+<td class="px-4 py-4 w-24">P1</td>
+<td class="px-4 py-4 w-32">
+<span class="flex items-center gap-1.5 text-body-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-success"></span> Completed
+                                </span>
+</td>
+<td class="px-4 py-4 w-32 text-error font-semibold text-body-sm">Failed</td>
+<td class="px-4 py-4 w-32 text-outline text-body-sm">1d ago</td>
+</tr>
+<!-- Row 4 -->
+<tr class="hover:bg-slate-50 transition-colors cursor-pointer group">
+<td class="px-6 py-4 w-12"><input class="rounded border-slate-300" type="checkbox"/></td>
+<td class="px-4 py-4 w-24 font-label-mono text-primary">TC-1027</td>
+<td class="px-4 py-4 w-32"><span class="analysis-chip">AUTH</span></td>
+<td class="px-4 py-4 font-medium truncate max-w-xs text-ink">账户注销：清除本地缓存及Session同步</td>
+<td class="px-4 py-4 w-24">P2</td>
+<td class="px-4 py-4 w-32">
+<span class="flex items-center gap-1.5 text-body-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-gray-neutral"></span> Draft
+                                </span>
+</td>
+<td class="px-4 py-4 w-32 text-outline text-body-sm">-</td>
+<td class="px-4 py-4 w-32 text-outline text-body-sm">2d ago</td>
+</tr>
+<!-- Repeat Rows to fill space -->
+<tr class="hover:bg-slate-50 transition-colors cursor-pointer group">
+<td class="px-6 py-4 w-12"><input class="rounded border-slate-300" type="checkbox"/></td>
+<td class="px-4 py-4 w-24 font-label-mono text-primary">TC-1028</td>
+<td class="px-4 py-4 w-32"><span class="analysis-chip">ORDER</span></td>
+<td class="px-4 py-4 font-medium truncate max-w-xs text-ink">物流跟踪：第三方API回调数据转换</td>
+<td class="px-4 py-4 w-24">P3</td>
+<td class="px-4 py-4 w-32"><span class="flex items-center gap-1.5 text-body-sm"><span class="w-1.5 h-1.5 rounded-full bg-success"></span> Completed</span></td>
+<td class="px-4 py-4 w-32 text-success font-semibold text-body-sm">Passed</td>
+<td class="px-4 py-4 w-32 text-outline text-body-sm">3d ago</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Action Bar (Batch Actions) -->
+<div class="absolute bottom-8 left-1/2 -translate-x-1/2 bg-white border border-slate-200 shadow-xl rounded-full px-6 py-3 flex items-center gap-6 z-40">
+<span class="font-body-sm text-outline">Selected: <span class="text-primary font-bold">2</span> cases</span>
+<div class="h-4 w-px bg-slate-200"></div>
+<button class="flex items-center gap-2 text-body-sm text-ink hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-[20px]">play_arrow</span> Run Test
+                </button>
+<button class="flex items-center gap-2 text-body-sm text-ink hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-[20px]">edit</span> Edit
+                </button>
+<button class="flex items-center gap-2 text-body-sm text-error hover:opacity-80 transition-colors">
+<span class="material-symbols-outlined text-[20px]">delete</span> Delete
+                </button>
+</div>
+</section>
+<!-- Right Detail Drawer -->
+<aside class="fixed right-0 top-0 h-screen w-[480px] bg-white border-l border-slate-100 shadow-2xl z-[60] translate-x-full flex flex-col" id="detail-drawer">
+<div class="p-6 border-b border-slate-100 flex justify-between items-center">
+<div>
+<h2 class="font-label-mono text-primary mb-1" id="drawer-id">TC-1024</h2>
+<h1 class="font-headline-sm text-ink text-lg leading-tight">用户登录：验证多因子认证流程 (MFA)</h1>
+</div>
+<button class="p-2 hover:bg-slate-50 rounded-full" onclick="closeDrawer()">
+<span class="material-symbols-outlined">close</span>
+</button>
+</div>
+<div class="flex-1 overflow-y-auto p-8 space-y-10">
+<!-- Metadata Section -->
+<section>
+<h3 class="font-label-caps text-label-caps text-outline uppercase tracking-wider mb-4">Metadata / 元数据</h3>
+<div class="grid grid-cols-2 gap-y-4 gap-x-8">
+<div>
+<p class="text-label-caps text-gray-neutral mb-1">Priority</p>
+<p class="text-body-sm font-semibold text-error">P0 - Critical</p>
+</div>
+<div>
+<p class="text-label-caps text-gray-neutral mb-1">Module</p>
+<p class="text-body-sm font-semibold text-ink">Authentication</p>
+</div>
+<div>
+<p class="text-label-caps text-gray-neutral mb-1">Owner</p>
+<p class="text-body-sm text-ink">张伟 (Zhang Wei)</p>
+</div>
+<div>
+<p class="text-label-caps text-gray-neutral mb-1">Created</p>
+<p class="text-body-sm text-ink">2023-10-12</p>
+</div>
+</div>
+</section>
+<!-- Preconditions -->
+<section>
+<h3 class="font-label-caps text-label-caps text-outline uppercase tracking-wider mb-4">Preconditions / 前置条件</h3>
+<div class="bg-slate-50 border border-slate-100 p-4 rounded-lg">
+<ul class="list-disc list-inside text-body-sm space-y-2 text-on-surface-variant">
+<li>用户已注册且已绑定有效的移动设备。</li>
+<li>后端 MFA 服务处于可用状态。</li>
+<li>浏览器环境清理 Session 缓存。</li>
+</ul>
+</div>
+</section>
+<!-- Steps -->
+<section>
+<h3 class="font-label-caps text-label-caps text-outline uppercase tracking-wider mb-4">Steps / 测试步骤</h3>
+<div class="space-y-6">
+<div class="flex gap-4">
+<span class="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center font-label-mono shrink-0 shadow-sm">1</span>
+<div>
+<p class="text-body-md text-ink font-medium">输入正确的用户名和密码并点击登录</p>
+<p class="text-body-sm text-outline mt-1 italic">期待结果：系统重定向至 MFA 验证页面，显示验证码输入框。</p>
+</div>
+</div>
+<div class="flex gap-4">
+<span class="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center font-label-mono shrink-0 shadow-sm">2</span>
+<div>
+<p class="text-body-md text-ink font-medium">输入从 Authenticator 获取的 6 位动态验证码</p>
+<p class="text-body-sm text-outline mt-1 italic">期待结果：验证码校验通过，系统进入主仪表盘。</p>
+</div>
+</div>
+<div class="flex gap-4">
+<span class="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center font-label-mono shrink-0 shadow-sm">3</span>
+<div>
+<p class="text-body-md text-ink font-medium">刷新页面验证 Session 持久性</p>
+<p class="text-body-sm text-outline mt-1 italic">期待结果：页面保持登录状态，无需重复 MFA。</p>
+</div>
+</div>
+</div>
+</section>
+</div>
+<div class="p-6 border-t border-slate-100 flex gap-4">
+<button class="flex-1 py-3 bg-primary text-white rounded-lg font-semibold hover:bg-blue-700 transition-all flex items-center justify-center gap-2 shadow-sm">
+<span class="material-symbols-outlined text-[20px]">play_arrow</span> 立即执行
+                </button>
+<button class="p-3 border border-slate-200 rounded-lg text-ink hover:bg-slate-50 transition-all">
+<span class="material-symbols-outlined">edit</span>
+</button>
+</div>
+</aside>
+<!-- Overlay for Drawer -->
+<div class="fixed inset-0 bg-slate-900/10 backdrop-blur-[1px] z-[55] hidden opacity-0 transition-opacity duration-300" id="overlay" onclick="closeDrawer()"></div>
+</main>
+<!-- Contextual FAB -->
+<button class="fixed bottom-8 right-8 w-14 h-14 bg-secondary-container text-white rounded-full shadow-2xl flex items-center justify-center hover:scale-110 transition-transform z-50">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">add</span>
+</button>
+<script>
+        const drawer = document.getElementById('detail-drawer');
+        const overlay = document.getElementById('overlay');
+
+        function openDrawer(id) {
+            document.getElementById('drawer-id').innerText = id;
+            drawer.classList.remove('translate-x-full');
+            overlay.classList.remove('hidden');
+            setTimeout(() => overlay.classList.add('opacity-100'), 10);
+        }
+
+        function closeDrawer() {
+            drawer.classList.add('translate-x-full');
+            overlay.classList.remove('opacity-100');
+            setTimeout(() => overlay.classList.add('hidden'), 300);
+        }
+
+        // Interaction effects
+        document.querySelectorAll('tbody tr').forEach(row => {
+            row.addEventListener('mousedown', () => {
+                row.classList.add('bg-slate-100');
+            });
+            row.addEventListener('mouseup', () => {
+                row.classList.remove('bg-slate-100');
+            });
+        });
+    </script>
+</body></html>
