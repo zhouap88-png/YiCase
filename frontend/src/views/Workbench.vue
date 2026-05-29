@@ -153,8 +153,8 @@ function relTime(iso: string): string {
 
 <template>
   <div class="flex flex-col h-[calc(100vh-69px)]">
-    <!-- 子导航 tabs -->
-    <div class="border-b border-border-subtle px-margin-page bg-white">
+    <!-- 子导航 tabs(固定,不随表格滚动) -->
+    <div class="border-b border-border-subtle px-margin-page bg-white shrink-0">
       <div class="max-w-screen-2xl mx-auto flex items-center h-12 gap-8">
         <span class="font-label-caps text-label-caps text-on-surface-variant tracking-widest uppercase cursor-pointer hover:text-primary">Overview / 概览</span>
         <span class="font-label-caps text-label-caps text-primary border-b-2 border-primary h-full flex items-center tracking-widest uppercase">Cases / 测试用例</span>
@@ -164,7 +164,7 @@ function relTime(iso: string): string {
     </div>
 
     <!-- 工作区:过滤栏 + 表格 -->
-    <main class="flex-1 flex overflow-hidden relative">
+    <main class="flex-1 flex overflow-hidden relative min-h-0">
       <!-- 过滤侧栏 -->
       <aside class="w-60 border-r border-border-subtle bg-white overflow-y-auto p-gutter flex flex-col gap-8">
         <div class="space-y-3">
@@ -240,9 +240,9 @@ function relTime(iso: string): string {
       </aside>
 
       <!-- 表格区 -->
-      <section class="flex-1 bg-white relative overflow-hidden flex flex-col">
+      <section class="flex-1 bg-white relative overflow-hidden flex flex-col min-w-0">
         <!-- 表头 -->
-        <div class="border-b border-border-subtle bg-white">
+        <div class="border-b border-border-subtle bg-white shrink-0">
           <table class="w-full text-left border-collapse table-fixed">
             <thead>
               <tr class="font-label-caps text-label-caps text-outline uppercase">
@@ -259,7 +259,7 @@ function relTime(iso: string): string {
           </table>
         </div>
         <!-- 表体 -->
-        <div class="flex-1 overflow-y-auto">
+        <div class="flex-1 overflow-y-auto min-h-0">
           <table v-if="!loading && filteredCases.length" class="w-full text-left border-collapse table-fixed">
             <tbody class="divide-y divide-border-subtle">
               <tr
