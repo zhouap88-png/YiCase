@@ -80,13 +80,13 @@ class DesignTestCasesResponse(BaseModel):
 # === 客户端 ===
 
 
-def _get_llm():
-    api_key = settings.openai_api_key
-    if not api_key:
+def _get_llm(base_url: str | None = None, api_key: str | None = None):
+    key = api_key or settings.openai_api_key
+    if not key:
         raise RuntimeError(
             "OPENAI_API_KEY is not configured. Set it in .env to enable AI features."
         )
-    client = OpenAI(api_key=api_key, base_url=settings.openai_base_url)
+    client = OpenAI(api_key=key, base_url=base_url or settings.openai_base_url)
     return instructor.from_openai(client)
 
 
@@ -98,15 +98,19 @@ def _model(model: str | None) -> str:
 
 
 def split_requirements(
-    document_content: str, model: str | None = None
+    document_content: str,
+    model: str | None = None,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    system_prompt: str | None = None,
 ) -> SplitRequirementsResponse:
     """阶段 1:把 SOW 拆成需求点。"""
-    llm = _get_llm()
+    llm = _get_llm(base_url, api_key)
     return llm.chat.completions.create(
         model=_model(model),
         response_model=SplitRequirementsResponse,
         messages=[
-            {"role": "system", "content": REQUIREMENT_SPLITTER_SYSTEM},
+            {"role": "system", "content": system_prompt or REQUIREMENT_SPLITTER_SYSTEM},
             {
                 "role": "user",
                 "content": render_prompt(REQUIREMENT_ANALYSIS_USER, content=document_content),
@@ -116,15 +120,19 @@ def split_requirements(
 
 
 def generate_test_points(
-    requirement_content: str, model: str | None = None
+    requirement_content: str,
+    model: str | None = None,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    system_prompt: str | None = None,
 ) -> GenerateTestPointsResponse:
     """阶段 2:为单个需求点生成测试点。"""
-    llm = _get_llm()
+    llm = _get_llm(base_url, api_key)
     return llm.chat.completions.create(
         model=_model(model),
         response_model=GenerateTestPointsResponse,
         messages=[
-            {"role": "system", "content": TEST_POINT_GENERATOR_SYSTEM},
+            {"role": "system", "content": system_prompt or TEST_POINT_GENERATOR_SYSTEM},
             {
                 "role": "user",
                 "content": render_prompt(
@@ -142,18 +150,21 @@ def design_test_cases(
     test_points: list[dict],
     requirement_content: str = "",
     model: str | None = None,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    system_prompt: str | None = None,
 ) -> DesignTestCasesResponse:
     """阶段 3:为一批测试点设计测试用例。
 
     test_points 是字典列表,每个字典必须包含:
       id / content / test_type / design_method / priority / requirement_point_id
     """
-    llm = _get_llm()
+    llm = _get_llm(base_url, api_key)
     return llm.chat.completions.create(
         model=_model(model),
         response_model=DesignTestCasesResponse,
         messages=[
-            {"role": "system", "content": TEST_CASE_DESIGNER_SYSTEM},
+            {"role": "system", "content": system_prompt or TEST_CASE_DESIGNER_SYSTEM},
             {
                 "role": "user",
                 "content": render_prompt(

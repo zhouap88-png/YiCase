@@ -17,7 +17,7 @@ from app.schemas.sow import (
     ConfirmedChapter,
     ParseChaptersResponse,
 )
-from app.services import file_parser, llm_client
+from app.services import ai_config_service, file_parser, llm_client
 
 # LLM 输出的 high/medium/low 映射到我们的 P0-P3
 PRIORITY_MAP = {"high": "P0", "medium": "P1", "low": "P2"}
@@ -69,14 +69,21 @@ def save_upload(
     return file_record
 
 
-def parse_chapters(file_record: RequirementFile) -> ParseChaptersResponse:
+def parse_chapters(file_record: RequirementFile, session: Session) -> ParseChaptersResponse:
     """调 LLM 拆需求点,按模块名分组成章节,不落库。"""
     if file_record.parse_status != "parsed":
         raise ValueError(f"File not ready: status={file_record.parse_status}")
     if not file_record.extracted_text:
         raise ValueError("File has no extracted text")
 
-    result = llm_client.split_requirements(file_record.extracted_text)
+    cfg = ai_config_service.resolve_task("requirement_split", session)
+    result = llm_client.split_requirements(
+        file_record.extracted_text,
+        model=cfg.model_name,
+        base_url=cfg.base_url,
+        api_key=cfg.api_key,
+        system_prompt=cfg.system_prompt,
+    )
 
     # 按 module 分组,保留首次出现顺序
     by_module: dict[str, list[ChapterPreviewPoint]] = defaultdict(list)

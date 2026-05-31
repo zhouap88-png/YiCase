@@ -85,7 +85,7 @@ def parse_chapters(
 ) -> ParseChaptersResponse:
     file_record = _get_owned_file(file_id, session, user.id)
     try:
-        return sow_service.parse_chapters(file_record)
+        return sow_service.parse_chapters(file_record, session)
     except ValueError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     except RuntimeError as exc:

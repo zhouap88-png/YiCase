@@ -9,6 +9,9 @@ from app.models.module import Module
 from app.models.requirement import RequirementFile, RequirementPoint
 from app.models.test_point import TestPoint
 from app.models.test_case import TestCase, TestCaseExecution
+from app.models.llm_provider import LLMProvider
+from app.models.llm_model import LLMModel
+from app.models.task_config import TaskConfig
 
 __all__ = [
     "User",
@@ -19,4 +22,7 @@ __all__ = [
     "TestPoint",
     "TestCase",
     "TestCaseExecution",
+    "LLMProvider",
+    "LLMModel",
+    "TaskConfig",
 ]

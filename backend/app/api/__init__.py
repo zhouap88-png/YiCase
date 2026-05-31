@@ -2,6 +2,7 @@
 from fastapi import APIRouter
 
 from app.api import auth, executions, files, generation, projects, test_cases
+from app.api import ai_config
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(auth.router)
@@ -10,3 +11,4 @@ api_router.include_router(test_cases.router)
 api_router.include_router(executions.router)
 api_router.include_router(files.router)
 api_router.include_router(generation.router)
+api_router.include_router(ai_config.router)

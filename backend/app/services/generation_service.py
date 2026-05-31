@@ -10,7 +10,7 @@ from app.models.project import Project
 from app.models.requirement import RequirementPoint
 from app.models.test_case import TestCase
 from app.models.test_point import TestPoint
-from app.services import llm_client
+from app.services import ai_config_service, llm_client
 
 PRIORITY_MAP = {"high": "P0", "medium": "P1", "low": "P2"}
 
@@ -49,12 +49,19 @@ def generate_test_points_for_module(
     # 全局 TP 序号
     next_tp_seq = (session.exec(select(func.count(TestPoint.id))).one()) + 1
 
+    cfg = ai_config_service.resolve_task("test_point_generation", session)
     tp_count = 0
     errors: list[dict] = []
 
     for rp in rps:
         try:
-            result = llm_client.generate_test_points(rp.content)
+            result = llm_client.generate_test_points(
+                rp.content,
+                model=cfg.model_name,
+                base_url=cfg.base_url,
+                api_key=cfg.api_key,
+                system_prompt=cfg.system_prompt,
+            )
         except Exception as exc:
             errors.append({"requirement_point_id": rp.id, "error": str(exc)})
             continue
@@ -146,12 +153,20 @@ def design_test_cases_for_module(
     errors: list[dict] = []
     tc_count = 0
 
+    cfg = ai_config_service.resolve_task("test_case_design", session)
+
     # 分批调用,避免单次 prompt 太长(prompts.py 鼓励批次)
     BATCH_SIZE = 5
     for batch_idx in range(0, len(tps_payload), BATCH_SIZE):
         batch = tps_payload[batch_idx : batch_idx + BATCH_SIZE]
         try:
-            result = llm_client.design_test_cases(batch)
+            result = llm_client.design_test_cases(
+                batch,
+                model=cfg.model_name,
+                base_url=cfg.base_url,
+                api_key=cfg.api_key,
+                system_prompt=cfg.system_prompt,
+            )
         except Exception as exc:
             errors.append({"batch_start": batch_idx, "error": str(exc)})
             continue
