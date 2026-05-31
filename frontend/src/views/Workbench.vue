@@ -21,6 +21,20 @@ const filterPriorities = ref<Set<string>>(new Set())
 const filterExecutionResults = ref<Set<string>>(new Set())
 const selectedIds = ref<Set<number>>(new Set())
 
+// 子导航 tab(客户端切换,不走路由)
+type TabKey = 'overview' | 'cases' | 'documents' | 'settings'
+const TABS: { key: TabKey; label: string }[] = [
+  { key: 'overview', label: 'Overview / 概览' },
+  { key: 'cases', label: 'Cases / 测试用例' },
+  { key: 'documents', label: 'Documents / 文档' },
+  { key: 'settings', label: 'Settings / 设置' },
+]
+const activeTab = ref<TabKey>('cases')
+function switchTab(k: TabKey) {
+  activeTab.value = k
+  drawerOpen.value = false
+}
+
 // 抽屉 + 详情
 const drawerOpen = ref(false)
 const drawerCase = ref<testCasesApi.TestCaseListItem | null>(null)
@@ -152,19 +166,26 @@ function relTime(iso: string): string {
 </script>
 
 <template>
-  <div class="flex flex-col h-[calc(100vh-69px)]">
-    <!-- 子导航 tabs(固定,不随表格滚动) -->
+  <div class="flex flex-col h-[calc(100vh-69px)] overflow-hidden">
+    <!-- 子导航 tabs(固定,不随表格滚动;客户端切换) -->
     <div class="border-b border-border-subtle px-margin-page bg-white shrink-0">
       <div class="max-w-screen-2xl mx-auto flex items-center h-12 gap-8">
-        <span class="font-label-caps text-label-caps text-on-surface-variant tracking-widest uppercase cursor-pointer hover:text-primary">Overview / 概览</span>
-        <span class="font-label-caps text-label-caps text-primary border-b-2 border-primary h-full flex items-center tracking-widest uppercase">Cases / 测试用例</span>
-        <span class="font-label-caps text-label-caps text-on-surface-variant tracking-widest uppercase cursor-pointer hover:text-primary">Documents / 文档</span>
-        <span class="font-label-caps text-label-caps text-on-surface-variant tracking-widest uppercase cursor-pointer hover:text-primary">Settings / 设置</span>
+        <button
+          v-for="t in TABS"
+          :key="t.key"
+          class="font-label-caps text-label-caps tracking-widest uppercase h-full flex items-center transition-colors whitespace-nowrap"
+          :class="activeTab === t.key ? 'text-primary border-b-2 border-primary' : 'text-on-surface-variant hover:text-primary'"
+          @click="switchTab(t.key)"
+        >
+          {{ t.label }}
+        </button>
       </div>
     </div>
 
     <!-- 工作区:过滤栏 + 表格 -->
     <main class="flex-1 flex overflow-hidden relative min-h-0">
+      <!-- Cases tab:过滤侧栏 + 表格 -->
+      <template v-if="activeTab === 'cases'">
       <!-- 过滤侧栏 -->
       <aside class="w-60 border-r border-border-subtle bg-white overflow-y-auto p-gutter flex flex-col gap-8">
         <div class="space-y-3">
@@ -175,8 +196,8 @@ function relTime(iso: string): string {
               :class="filterModuleIds.size === 0 ? 'bg-blue-50 text-primary font-semibold' : 'hover:bg-slate-50 text-on-surface-variant'"
               @click="filterModuleIds = new Set()"
             >
-              <span class="material-symbols-outlined text-[16px]">{{ filterModuleIds.size === 0 ? 'check_box' : 'check_box_outline_blank' }}</span>
-              <span class="font-body-sm">All Modules / 全部</span>
+              <span class="material-symbols-outlined text-[16px] shrink-0">{{ filterModuleIds.size === 0 ? 'check_box' : 'check_box_outline_blank' }}</span>
+              <span class="font-body-sm truncate min-w-0">All Modules / 全部</span>
             </label>
             <label
               v-for="m in modules"
@@ -315,6 +336,87 @@ function relTime(iso: string): string {
           </div>
         </Transition>
       </section>
+      </template>
+
+      <div v-else class="flex-1 overflow-y-auto min-h-0">
+        <div class="max-w-screen-2xl mx-auto px-margin-page py-stack-xl space-y-stack-xl">
+          <!-- 概览 / 文档 / 设置 面板 -->
+          <!-- Overview / 概览(用已取的 summary 真实数据) -->
+          <template v-if="activeTab === 'overview'">
+            <h2 class="font-headline-md text-headline-md text-ink">概览</h2>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-gutter">
+              <div class="p-6 border border-border-subtle bg-white shadow-sm">
+                <p class="font-label-caps text-label-caps text-outline">用例总数</p>
+                <p class="font-headline-md text-headline-md mt-1 text-ink">{{ summary?.total_test_cases ?? 0 }}</p>
+              </div>
+              <div class="p-6 border border-border-subtle bg-white shadow-sm">
+                <p class="font-label-caps text-label-caps text-outline">执行进度</p>
+                <p class="font-headline-md text-headline-md mt-1 text-ink">{{ Math.round((summary?.execution_progress ?? 0) * 100) }}%</p>
+              </div>
+              <div class="p-6 border border-border-subtle bg-white shadow-sm">
+                <p class="font-label-caps text-label-caps text-outline">通过</p>
+                <p class="font-headline-md text-headline-md mt-1 text-success">{{ summary?.by_execution_result?.passed ?? 0 }}</p>
+              </div>
+              <div class="p-6 border border-border-subtle bg-white shadow-sm">
+                <p class="font-label-caps text-label-caps text-outline">失败</p>
+                <p class="font-headline-md text-headline-md mt-1 text-error">{{ summary?.by_execution_result?.failed ?? 0 }}</p>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter">
+              <div class="p-6 border border-border-subtle bg-white shadow-sm space-y-3">
+                <h3 class="font-label-caps text-label-caps text-outline uppercase tracking-wider">按状态</h3>
+                <div v-for="(v, k) in (summary?.by_status || {})" :key="k" class="flex items-center justify-between text-body-sm">
+                  <span class="flex items-center gap-2 text-on-surface-variant">
+                    <span class="w-1.5 h-1.5 rounded-full" :class="statusDot(String(k))"></span>{{ STATUS_LABEL[String(k)] || k }}
+                  </span>
+                  <span class="font-mono text-label-mono text-ink">{{ v }}</span>
+                </div>
+              </div>
+              <div class="p-6 border border-border-subtle bg-white shadow-sm space-y-3">
+                <h3 class="font-label-caps text-label-caps text-outline uppercase tracking-wider">按执行结果</h3>
+                <div v-for="(v, k) in (summary?.by_execution_result || {})" :key="k" class="flex items-center justify-between text-body-sm">
+                  <span class="flex items-center gap-2 text-on-surface-variant">
+                    <span class="w-1.5 h-1.5 rounded-full" :class="resultDot(String(k))"></span>{{ RESULT_LABEL[String(k)] || k }}
+                  </span>
+                  <span class="font-mono text-label-mono text-ink">{{ v }}</span>
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <!-- Documents / 文档(占位) -->
+          <template v-else-if="activeTab === 'documents'">
+            <h2 class="font-headline-md text-headline-md text-ink">文档</h2>
+            <div class="border-2 border-dashed border-border-subtle bg-white p-stack-xl flex flex-col items-center justify-center text-center text-outline">
+              <span class="material-symbols-outlined text-4xl mb-3">description</span>
+              <p class="text-body-sm">SOW 文档管理即将上线。当前文档通过「上传分析」流程处理并提取需求。</p>
+              <RouterLink to="/sow/upload" class="mt-4 inline-flex items-center gap-2 bg-primary text-on-primary px-4 py-2 font-label-caps text-label-caps hover:shadow-lg transition active:scale-95">
+                <span class="material-symbols-outlined text-[18px]">upload</span> 上传新 SOW
+              </RouterLink>
+            </div>
+          </template>
+
+          <!-- Settings / 设置(只读项目信息) -->
+          <template v-else>
+            <h2 class="font-headline-md text-headline-md text-ink">设置</h2>
+            <div class="border border-border-subtle bg-white shadow-sm p-inset-card max-w-2xl space-y-5">
+              <div>
+                <p class="font-label-caps text-label-caps text-outline uppercase tracking-wider mb-1">项目名称</p>
+                <p class="text-body-md text-ink">{{ project?.name || '—' }}</p>
+              </div>
+              <div>
+                <p class="font-label-caps text-label-caps text-outline uppercase tracking-wider mb-1">项目 ID</p>
+                <p class="font-mono text-label-mono text-outline">#{{ String(project?.id ?? '').padStart(3, '0') }}</p>
+              </div>
+              <div>
+                <p class="font-label-caps text-label-caps text-outline uppercase tracking-wider mb-1">描述</p>
+                <p class="text-body-sm text-on-surface-variant">{{ project?.description || '无描述' }}</p>
+              </div>
+              <p class="text-label-mono font-mono text-gray-neutral pt-3 border-t border-border-subtle">编辑功能即将上线</p>
+            </div>
+          </template>
+        </div>
+      </div>
 
       <!-- 详情抽屉 -->
       <Transition name="drawer">
