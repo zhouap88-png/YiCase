@@ -4,6 +4,7 @@
 - 同步(保留):POST /modules/{id}/generate-* 直接阻塞返回,供调试 / 脚本 / 向后兼容。
 """
 from fastapi import APIRouter, HTTPException, status
+from openai import APIError as OpenAIError
 from sqlmodel import select
 
 from app.core.dependencies import CurrentUser, SessionDep
@@ -66,6 +67,8 @@ def generate_test_points(
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+    except OpenAIError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, f"LLM 调用失败: {exc}") from exc
 
 
 @router.post(
@@ -83,3 +86,5 @@ def generate_test_cases(
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+    except OpenAIError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, f"LLM 调用失败: {exc}") from exc

@@ -9,10 +9,12 @@ handler 返回的 dict 会写入 Job.result。
 """
 from collections.abc import Callable
 
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.models.job import Job
 from app.models.module import Module
+from app.models.requirement import RequirementPoint
+from app.models.test_point import TestPoint
 from app.services import generation_service
 
 # job.type -> handler
@@ -31,23 +33,39 @@ def handler(job_type: str) -> Callable:
 def run_sow_generation(job: Job, ws: Session, report: Callable) -> dict:
     """按模块逐阶段生成测试点 + 用例,复用 generation_service。
 
-    进度分两层:report 的 current/total 走「模块 × 阶段」粗粒度(驱动进度条),
-    传给 service 的 progress_cb 走「需求点 / 批次」细粒度(只更新 message)。
+    进度粒度:需求点级别(test_points)和批次级别(test_cases),
+    而非模块×阶段级别 — 进度条平滑推进。
     日志行沿用前端原有文案,直接 append 到 Job.logs。
     """
     payload = job.payload or {}
     module_ids: list[int] = payload.get("module_ids", [])
     stages: list[str] = payload.get("stages") or ["test_points", "test_cases"]
 
-    total_units = len(module_ids) * len(stages)
-    done = 0
+    # 预算总进度单元:需求点数(test_points 阶段)+ 批次数(test_cases 阶段)
+    total_units = 0
+    for mid in module_ids:
+        if "test_points" in stages:
+            rps = ws.exec(
+                select(RequirementPoint).where(RequirementPoint.module_id == mid)
+            ).all()
+            total_units += len(rps)
+        if "test_cases" in stages:
+            tps = ws.exec(
+                select(TestPoint)
+                .join(RequirementPoint, RequirementPoint.id == TestPoint.requirement_point_id)
+                .where(RequirementPoint.module_id == mid)
+            ).all()
+            total_units += max(1, (len(tps) + 4) // 5)  # 每 5 个一批
+
+    done = [0]  # 可变容器,sub 闭包可修改
     total_cases = 0
     total_errors = 0
-    report(current=0, total=total_units, message="开始生成")
+    report(current=0, total=max(total_units, 1), message="开始生成")
 
-    # service 细粒度回调:只更新当前步文案
+    # service 细粒度回调:每次调用 = 处理完一个需求点或一批用例
     def sub(_cur: int, _tot: int, msg: str) -> None:
-        report(message=msg)
+        done[0] += 1
+        report(current=done[0], message=msg)
 
     for module_id in module_ids:
         module = ws.get(Module, module_id)
@@ -58,20 +76,21 @@ def run_sow_generation(job: Job, ws: Session, report: Callable) -> dict:
             res = generation_service.generate_test_points_for_module(
                 module_id, ws, job.owner_id, progress_cb=sub
             )
-            done += 1
             errs = res.get("errors") or []
             total_errors += len(errs)
+            skipped = res.get("skipped", 0)
             line = f"  ✓ 测试点 {res.get('test_points_created', 0)} 个"
+            if skipped:
+                line += f"(跳过 {skipped} 个已有)"
             if errs:
                 line += f"(⚠ {len(errs)} 个失败)"
-            report(current=done, log=line)
+            report(log=line)
 
         if "test_cases" in stages:
             report(log=f"▶ 「{name}」设计测试用例…")
             res = generation_service.design_test_cases_for_module(
                 module_id, ws, job.owner_id, progress_cb=sub
             )
-            done += 1
             created = res.get("test_cases_created", 0)
             total_cases += created
             errs = res.get("errors") or []
@@ -79,7 +98,7 @@ def run_sow_generation(job: Job, ws: Session, report: Callable) -> dict:
             line = f"  ✓ 测试用例 {created} 个"
             if errs:
                 line += f"(⚠ {len(errs)} 个失败)"
-            report(current=done, log=line)
+            report(log=line)
 
     summary = f"完成 · 共生成 {total_cases} 个测试用例"
     if total_errors:

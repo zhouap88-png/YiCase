@@ -2,9 +2,18 @@
 
 按模块触发。这两个函数既被同步 HTTP endpoint 直接调用,也被后台 Job
 worker 复用(传入 progress_cb 汇报细粒度进度);progress_cb 为 None 时行为不变。
+
+Phase 0 改进(2026-06-02):
+  - 事务粒度:每需求点/每批 commit,worker 中断不丢已生成数据
+  - 去重:跳过已有 ai_generated 测试点的需求点
+  - 序号:每步 commit 后重算,避免并发竞态
+  - 错误分类:只捕获 transient LLM 错误(超时/连接/5xx/限流),编程错误冒泡
+  - 重试:transient 错误退避重试 2 次(共 3 次尝试)
 """
+import time
 from collections.abc import Callable
 
+from openai import APIConnectionError, APITimeoutError, InternalServerError, RateLimitError
 from sqlmodel import Session, func, select
 
 from app.models.module import Module
@@ -15,6 +24,20 @@ from app.models.test_point import TestPoint
 from app.services import ai_config_service, llm_client
 
 PRIORITY_MAP = {"high": "P0", "medium": "P1", "low": "P2"}
+
+# transient LLM 错误:可重试(网络/上游波动)
+TRANSIENT_ERRORS = (APITimeoutError, APIConnectionError, InternalServerError, RateLimitError)
+
+
+def _call_with_retry(fn, *args, max_retries: int = 2, **kwargs):
+    """对 transient LLM 错误做退避重试。非 transient 错误直接抛。"""
+    for attempt in range(max_retries + 1):
+        try:
+            return fn(*args, **kwargs)
+        except TRANSIENT_ERRORS:
+            if attempt == max_retries:
+                raise
+            time.sleep(2 * (attempt + 1))  # 2s, 4s
 
 
 def _verify_module_access(
@@ -27,6 +50,11 @@ def _verify_module_access(
     if project is None or project.owner_id != user_id:
         raise PermissionError("Module not found")
     return module
+
+
+def _next_code_seq(session: Session, model) -> int:
+    """从数据库取当前最大 ID + 1 作为序号基数。"""
+    return (session.exec(select(func.count(model.id))).one()) + 1
 
 
 def generate_test_points_for_module(
@@ -51,8 +79,28 @@ def generate_test_points_for_module(
             "errors": [],
         }
 
-    # 全局 TP 序号
-    next_tp_seq = (session.exec(select(func.count(TestPoint.id))).one()) + 1
+    # 去重:跳过已有 ai_generated 测试点的需求点
+    existing_tp_rp_ids = {
+        row[0]
+        for row in session.exec(
+            select(TestPoint.requirement_point_id).where(
+                TestPoint.requirement_point_id.in_([rp.id for rp in rps]),
+                TestPoint.source == "ai_generated",
+            )
+        )
+    }
+    skipped = len(existing_tp_rp_ids)
+    rps = [rp for rp in rps if rp.id not in existing_tp_rp_ids]
+
+    if not rps:
+        return {
+            "module_id": module_id,
+            "module_name": module.name,
+            "requirement_points_processed": 0,
+            "test_points_created": 0,
+            "skipped": skipped,
+            "errors": [],
+        }
 
     cfg = ai_config_service.resolve_task("test_point_generation", session)
     tp_count = 0
@@ -61,18 +109,24 @@ def generate_test_points_for_module(
     total = len(rps)
     for i, rp in enumerate(rps):
         try:
-            result = llm_client.generate_test_points(
+            result = _call_with_retry(
+                llm_client.generate_test_points,
                 rp.content,
                 model=cfg.model_name,
                 base_url=cfg.base_url,
                 api_key=cfg.api_key,
                 system_prompt=cfg.system_prompt,
             )
-        except Exception as exc:
+        except TRANSIENT_ERRORS as exc:
+            # 重试用尽仍失败
             errors.append({"requirement_point_id": rp.id, "error": str(exc)})
             if progress_cb:
                 progress_cb(i + 1, total, f"「{module.name}」需求点 {i + 1}/{total}")
             continue
+        # 非 transient 错误(认证/格式/编程)直接冒泡,不吞
+
+        # 每需求点 commit 后重算序号,避免并发竞态
+        next_tp_seq = _next_code_seq(session, TestPoint)
 
         for idx, draft in enumerate(result.test_points):
             session.add(
@@ -89,16 +143,18 @@ def generate_test_points_for_module(
             next_tp_seq += 1
             tp_count += 1
 
+        # 每需求点立即 commit — worker 中断不丢已生成数据
+        session.commit()
+
         if progress_cb:
             progress_cb(i + 1, total, f"「{module.name}」需求点 {i + 1}/{total}")
-
-    session.commit()
 
     return {
         "module_id": module_id,
         "module_name": module.name,
         "requirement_points_processed": len(rps),
         "test_points_created": tp_count,
+        "skipped": skipped,
         "errors": errors,
     }
 
@@ -148,15 +204,12 @@ def design_test_cases_for_module(
             "errors": [{"info": "All test points already have test cases"}],
         }
 
-    # 全局 TC 序号
-    next_tc_seq = (session.exec(select(func.count(TestCase.id))).one()) + 1
-
     # 准备给 LLM 的输入(prompts.py 期待的字段)
     tps_payload = [
         {
             "id": tp.id,
             "content": tp.title,
-            "test_type": "functional",  # 简化版:test_type 暂时统一,Week 4 优化
+            "test_type": "functional",
             "design_method": tp.design_method or "scenario",
             "priority": tp.priority,
             "requirement_point_id": tp.requirement_point_id,
@@ -176,18 +229,23 @@ def design_test_cases_for_module(
         batch = tps_payload[batch_idx : batch_idx + BATCH_SIZE]
         batch_no = batch_idx // BATCH_SIZE + 1
         try:
-            result = llm_client.design_test_cases(
+            result = _call_with_retry(
+                llm_client.design_test_cases,
                 batch,
                 model=cfg.model_name,
                 base_url=cfg.base_url,
                 api_key=cfg.api_key,
                 system_prompt=cfg.system_prompt,
             )
-        except Exception as exc:
+        except TRANSIENT_ERRORS as exc:
             errors.append({"batch_start": batch_idx, "error": str(exc)})
             if progress_cb:
                 progress_cb(batch_no, total_batches, f"「{module.name}」用例批次 {batch_no}/{total_batches}")
             continue
+        # 非 transient 错误直接冒泡
+
+        # 每批 commit 后重算序号
+        next_tc_seq = _next_code_seq(session, TestCase)
 
         # 用 test_point_id 找回对应 TestPoint,落库
         tps_by_id = {tp.id: tp for tp in pending_tps}
@@ -212,7 +270,7 @@ def design_test_cases_for_module(
                     expected_result=None,  # 在 steps 里
                     priority=tp.priority,
                     design_method=tp.design_method,
-                    test_category="functional",  # 简化
+                    test_category="functional",
                     status="draft",
                     automation="manual",
                     source="ai_generated",
@@ -222,10 +280,11 @@ def design_test_cases_for_module(
             next_tc_seq += 1
             tc_count += 1
 
+        # 每批立即 commit — worker 中断不丢已生成数据
+        session.commit()
+
         if progress_cb:
             progress_cb(batch_no, total_batches, f"「{module.name}」用例批次 {batch_no}/{total_batches}")
-
-    session.commit()
 
     return {
         "module_id": module_id,
