@@ -1,0 +1,1538 @@
+openapi: 3.0.3
+info:
+  title: TestFlow API
+  description: |
+    TestFlow — AI 驱动的测试用例管理平台。
+
+    核心能力：
+    - SOW 文档上传 → AI 解析章节 → 确认 → 异步生成测试点和测试用例
+    - 测试用例工作台：多维过滤、执行记录、批量操作
+    - AI 配置中心：多厂商 LLM 接入点 + 任务级模型/提示词映射
+    - 接口自动化：Swagger/OpenAPI 上传 → 端点解析 → 浏览
+    - 通用异步 Job 队列：进度跟踪、日志、取消
+
+    所有接口（除 /auth/register 和 /auth/login）需要 JWT Bearer Token。
+  version: 2.0.0
+  contact:
+    name: TestFlow Team
+
+servers:
+  - url: http://localhost:9087/api
+    description: 本地开发
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: auth
+    description: 用户认证
+  - name: projects
+    description: 项目管理
+  - name: test-cases
+    description: 测试用例
+  - name: executions
+    description: 执行记录
+  - name: sow
+    description: SOW 文件解析
+  - name: generation
+    description: AI 生成
+  - name: ai-config
+    description: AI 配置中心
+  - name: jobs
+    description: 异步任务
+  - name: interface-automation
+    description: 接口自动化
+
+paths:
+  # ── Auth ──────────────────────────────────────────────
+  /auth/register:
+    post:
+      tags: [auth]
+      summary: 用户注册
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreate'
+      responses:
+        '201':
+          description: 注册成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPublic'
+        '400':
+          description: 用户名或邮箱已存在
+
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: 用户登录
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+              required: [username, password]
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Token'
+        '401':
+          description: 用户名或密码错误
+
+  /auth/me:
+    get:
+      tags: [auth]
+      summary: 获取当前用户信息
+      responses:
+        '200':
+          description: 当前用户
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPublic'
+
+  # ── Projects ──────────────────────────────────────────
+  /projects:
+    post:
+      tags: [projects]
+      summary: 创建项目
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectCreate'
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectPublic'
+    get:
+      tags: [projects]
+      summary: 获取项目列表
+      responses:
+        '200':
+          description: 项目列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProjectPublic'
+
+  /projects/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [projects]
+      summary: 获取项目详情
+      responses:
+        '200':
+          description: 项目详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectPublic'
+        '404':
+          description: 项目不存在
+    put:
+      tags: [projects]
+      summary: 更新项目
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectUpdate'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectPublic'
+    delete:
+      tags: [projects]
+      summary: 删除项目
+      responses:
+        '204':
+          description: 删除成功
+
+  /projects/{project_id}/summary:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [projects]
+      summary: 获取项目统计摘要
+      responses:
+        '200':
+          description: 统计数据
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectSummary'
+
+  # ── Test Cases ────────────────────────────────────────
+  /projects/{project_id}/test-cases:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [test-cases]
+      summary: 获取项目测试用例列表（支持过滤）
+      parameters:
+        - name: module_id
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [draft, under_review, approved, rejected]
+        - name: priority
+          in: query
+          schema:
+            type: string
+            enum: [P0, P1, P2, P3]
+        - name: execution_result
+          in: query
+          schema:
+            type: string
+            enum: [passed, failed, blocked, skipped, not_executed]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 100
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: 用例列表（含模块名和最近执行结果）
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TestCaseListItem'
+
+  /test-cases/{case_id}:
+    parameters:
+      - $ref: '#/components/parameters/CaseId'
+    get:
+      tags: [test-cases]
+      summary: 获取测试用例详情
+      responses:
+        '200':
+          description: 用例详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestCasePublic'
+    put:
+      tags: [test-cases]
+      summary: 更新测试用例（部分更新）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestCaseUpdate'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestCasePublic'
+    delete:
+      tags: [test-cases]
+      summary: 删除测试用例
+      responses:
+        '204':
+          description: 删除成功
+
+  # ── Executions ────────────────────────────────────────
+  /test-cases/{case_id}/executions:
+    parameters:
+      - $ref: '#/components/parameters/CaseId'
+    post:
+      tags: [executions]
+      summary: 记录测试执行结果
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExecutionCreate'
+      responses:
+        '201':
+          description: 记录成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecutionPublic'
+    get:
+      tags: [executions]
+      summary: 获取执行历史
+      responses:
+        '200':
+          description: 执行记录列表（最新在前）
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExecutionPublic'
+
+  # ── SOW Files ─────────────────────────────────────────
+  /projects/{project_id}/files:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [sow]
+      summary: 上传 SOW 文件
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required: [file]
+      responses:
+        '201':
+          description: 上传成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilePublic'
+
+  /files/{file_id}:
+    parameters:
+      - name: file_id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      tags: [sow]
+      summary: 获取文件详情（含解析状态）
+      responses:
+        '200':
+          description: 文件详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilePublic'
+
+  /files/{file_id}/parse-chapters:
+    parameters:
+      - name: file_id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags: [sow]
+      summary: AI 解析章节（返回预览，不落库）
+      responses:
+        '200':
+          description: 解析结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParseChaptersResponse'
+        '503':
+          description: AI 服务不可用
+
+  /files/{file_id}/confirm-chapters:
+    parameters:
+      - name: file_id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags: [sow]
+      summary: 用户确认章节，创建模块和需求点
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/ChapterConfirmInput'
+      responses:
+        '201':
+          description: 确认成功，返回创建的模块
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ConfirmedChapter'
+
+  # ── Generation ────────────────────────────────────────
+  /generation/jobs:
+    post:
+      tags: [generation]
+      summary: 异步生成测试点和测试用例
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartGenerationRequest'
+      responses:
+        '202':
+          description: Job 已入队
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobRead'
+
+  /modules/{module_id}/generate-test-points:
+    parameters:
+      - name: module_id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags: [generation]
+      summary: 同步生成测试点（单模块）
+      responses:
+        '200':
+          description: 生成结果
+
+  /modules/{module_id}/generate-test-cases:
+    parameters:
+      - name: module_id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags: [generation]
+      summary: 同步生成测试用例（单模块）
+      responses:
+        '200':
+          description: 生成结果
+
+  # ── AI Config ─────────────────────────────────────────
+  /ai-config/providers:
+    post:
+      tags: [ai-config]
+      summary: 创建 LLM 接入点
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LLMProviderCreate'
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LLMProviderPublic'
+    get:
+      tags: [ai-config]
+      summary: 获取所有接入点
+      responses:
+        '200':
+          description: 接入点列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LLMProviderPublic'
+
+  /ai-config/providers/{provider_id}:
+    parameters:
+      - name: provider_id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      tags: [ai-config]
+      summary: 获取单个接入点
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LLMProviderPublic'
+    put:
+      tags: [ai-config]
+      summary: 更新接入点
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LLMProviderUpdate'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LLMProviderPublic'
+    delete:
+      tags: [ai-config]
+      summary: 删除接入点（级联删除模型）
+      responses:
+        '204':
+          description: 删除成功
+
+  /ai-config/models:
+    post:
+      tags: [ai-config]
+      summary: 创建 LLM 模型
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LLMModelCreate'
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LLMModelPublic'
+    get:
+      tags: [ai-config]
+      summary: 获取所有模型
+      parameters:
+        - name: provider_id
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LLMModelPublic'
+
+  /ai-config/models/{model_id}:
+    parameters:
+      - name: model_id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      tags: [ai-config]
+      summary: 获取单个模型
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LLMModelPublic'
+    put:
+      tags: [ai-config]
+      summary: 更新模型
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LLMModelUpdate'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LLMModelPublic'
+    delete:
+      tags: [ai-config]
+      summary: 删除模型
+      responses:
+        '204':
+          description: 删除成功
+
+  /ai-config/models/{model_id}/test:
+    parameters:
+      - name: model_id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags: [ai-config]
+      summary: 测试模型连通性
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LLMModelTestResult'
+
+  /ai-config/test-config:
+    post:
+      tags: [ai-config]
+      summary: 测试任意模型配置（不保存）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestConfigRequest'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [connected, error]
+                  message:
+                    type: string
+                  latency_ms:
+                    type: integer
+
+  /ai-config/tasks:
+    get:
+      tags: [ai-config]
+      summary: 获取所有任务配置
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TaskConfigPublic'
+
+  /ai-config/tasks/{task_key}:
+    parameters:
+      - name: task_key
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [ai-config]
+      summary: 获取单个任务配置
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskConfigPublic'
+    put:
+      tags: [ai-config]
+      summary: 更新任务配置（模型/提示词）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskConfigUpdate'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskConfigPublic'
+
+  # ── Jobs ──────────────────────────────────────────────
+  /jobs/{job_id}:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [jobs]
+      summary: 查询 Job 进度和结果
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobRead'
+
+  /jobs:
+    get:
+      tags: [jobs]
+      summary: 获取 Job 历史列表
+      parameters:
+        - name: project_id
+          in: query
+          schema:
+            type: integer
+        - name: type
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            maximum: 200
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/JobRead'
+
+  /jobs/{job_id}/cancel:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [jobs]
+      summary: 取消 Job
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobRead'
+
+  # ── Interface Automation ──────────────────────────────
+  /projects/{project_id}/swagger:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [interface-automation]
+      summary: 上传 Swagger/OpenAPI 文件并解析端点
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: JSON 或 YAML 格式的 Swagger/OpenAPI 文件（最大 2MB）
+              required: [file]
+      responses:
+        '201':
+          description: 解析成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SwaggerUploadResponse'
+        '400':
+          description: 文件格式错误
+        '422':
+          description: 规范解析失败
+
+  /projects/{project_id}/specs:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [interface-automation]
+      summary: 获取项目已上传的接口规范列表
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InterfaceSpecPublic'
+
+  /projects/{project_id}/endpoints:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [interface-automation]
+      summary: 获取项目所有端点（可过滤）
+      parameters:
+        - name: spec_id
+          in: query
+          schema:
+            type: integer
+        - name: method
+          in: query
+          schema:
+            type: string
+            enum: [GET, POST, PUT, DELETE, PATCH]
+        - name: tag
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApiEndpointListItem'
+
+  /specs/{spec_id}:
+    parameters:
+      - name: spec_id
+        in: path
+        required: true
+        schema:
+          type: integer
+    delete:
+      tags: [interface-automation]
+      summary: 删除接口规范及所有端点
+      responses:
+        '204':
+          description: 删除成功
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    ProjectId:
+      name: project_id
+      in: path
+      required: true
+      schema:
+        type: integer
+    CaseId:
+      name: case_id
+      in: path
+      required: true
+      schema:
+        type: integer
+
+  schemas:
+    # ── Auth ──
+    UserCreate:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+        email:
+          type: string
+        full_name:
+          type: string
+      required: [username, password]
+
+    UserPublic:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        email:
+          type: string
+          nullable: true
+        full_name:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+
+    Token:
+      type: object
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          default: bearer
+
+    # ── Projects ──
+    ProjectCreate:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+      required: [name]
+
+    ProjectUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+
+    ProjectPublic:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        owner_id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ProjectSummary:
+      type: object
+      properties:
+        project_id:
+          type: integer
+        total_test_cases:
+          type: integer
+        by_status:
+          type: object
+          additionalProperties:
+            type: integer
+        by_execution_result:
+          type: object
+          additionalProperties:
+            type: integer
+        execution_progress:
+          type: number
+          format: float
+          description: 0..1
+
+    # ── Test Cases ──
+    TestCaseListItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        code:
+          type: string
+          description: 如 TC-0142
+        title:
+          type: string
+        priority:
+          type: string
+          enum: [P0, P1, P2, P3]
+        status:
+          type: string
+          enum: [draft, under_review, approved, rejected]
+        automation:
+          type: string
+          enum: [manual, automated]
+        design_method:
+          type: string
+          nullable: true
+        module_id:
+          type: integer
+        module_name:
+          type: string
+        latest_execution_result:
+          type: string
+          enum: [passed, failed, blocked, skipped]
+          nullable: true
+        latest_executed_at:
+          type: string
+          format: date-time
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+
+    TestCasePublic:
+      type: object
+      properties:
+        id:
+          type: integer
+        code:
+          type: string
+        title:
+          type: string
+        preconditions:
+          type: string
+          nullable: true
+        steps:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/TestStep'
+        expected_result:
+          type: string
+          nullable: true
+        priority:
+          type: string
+        design_method:
+          type: string
+          nullable: true
+        test_category:
+          type: string
+          nullable: true
+        status:
+          type: string
+        automation:
+          type: string
+        source:
+          type: string
+        test_point_id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    TestStep:
+      type: object
+      properties:
+        step:
+          type: integer
+        action:
+          type: string
+        expected:
+          type: string
+
+    TestCaseUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+        preconditions:
+          type: string
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestStep'
+        expected_result:
+          type: string
+        priority:
+          type: string
+        design_method:
+          type: string
+        test_category:
+          type: string
+        status:
+          type: string
+        automation:
+          type: string
+
+    # ── Executions ──
+    ExecutionCreate:
+      type: object
+      properties:
+        result:
+          type: string
+          enum: [passed, failed, blocked, skipped]
+        comment:
+          type: string
+        duration_seconds:
+          type: integer
+        environment:
+          type: string
+        build_version:
+          type: string
+      required: [result]
+
+    ExecutionPublic:
+      type: object
+      properties:
+        id:
+          type: integer
+        test_case_id:
+          type: integer
+        executed_by:
+          type: integer
+        executed_by_name:
+          type: string
+          nullable: true
+        result:
+          type: string
+        comment:
+          type: string
+          nullable: true
+        duration_seconds:
+          type: integer
+          nullable: true
+        environment:
+          type: string
+          nullable: true
+        build_version:
+          type: string
+          nullable: true
+        executed_at:
+          type: string
+          format: date-time
+
+    # ── SOW ──
+    FilePublic:
+      type: object
+      properties:
+        id:
+          type: integer
+        project_id:
+          type: integer
+        filename:
+          type: string
+        file_size:
+          type: integer
+        mime_type:
+          type: string
+        parse_status:
+          type: string
+          enum: [pending, parsing, parsed, failed]
+        parse_error:
+          type: string
+          nullable: true
+        uploaded_at:
+          type: string
+          format: date-time
+        parsed_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    ParseChaptersResponse:
+      type: object
+      properties:
+        file_id:
+          type: integer
+        total_points:
+          type: integer
+        chapters:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChapterPreview'
+
+    ChapterPreview:
+      type: object
+      properties:
+        chapter_index:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChapterPoint'
+
+    ChapterPoint:
+      type: object
+      properties:
+        content:
+          type: string
+        priority:
+          type: string
+          enum: [P0, P1, P2, P3]
+        order_index:
+          type: integer
+
+    ChapterConfirmInput:
+      type: object
+      properties:
+        chapter_index:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChapterPoint'
+      required: [name, points]
+
+    ConfirmedChapter:
+      type: object
+      properties:
+        module_id:
+          type: integer
+        name:
+          type: string
+        point_count:
+          type: integer
+
+    # ── Generation ──
+    StartGenerationRequest:
+      type: object
+      properties:
+        project_id:
+          type: integer
+        module_ids:
+          type: array
+          items:
+            type: integer
+        stages:
+          type: array
+          items:
+            type: string
+            enum: [test_points, test_cases]
+          default: [test_points, test_cases]
+      required: [project_id, module_ids]
+
+    # ── AI Config ──
+    LLMProviderCreate:
+      type: object
+      properties:
+        name:
+          type: string
+        base_url:
+          type: string
+          description: API 基础 URL
+        api_key:
+          type: string
+        is_active:
+          type: boolean
+          default: true
+      required: [name, base_url]
+
+    LLMProviderUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        base_url:
+          type: string
+        api_key:
+          type: string
+          description: 留空或 "****" 表示不修改
+        is_active:
+          type: boolean
+
+    LLMProviderPublic:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        base_url:
+          type: string
+        api_key_masked:
+          type: string
+          description: 脱敏后的 API Key
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    LLMModelCreate:
+      type: object
+      properties:
+        provider_id:
+          type: integer
+        name:
+          type: string
+          description: 显示名称
+        model_name:
+          type: string
+          description: 实际调用的模型 ID
+        vendor:
+          type: string
+        is_active:
+          type: boolean
+          default: true
+      required: [provider_id, name, model_name]
+
+    LLMModelUpdate:
+      type: object
+      properties:
+        provider_id:
+          type: integer
+        name:
+          type: string
+        model_name:
+          type: string
+        vendor:
+          type: string
+        is_active:
+          type: boolean
+
+    LLMModelPublic:
+      type: object
+      properties:
+        id:
+          type: integer
+        provider_id:
+          type: integer
+        name:
+          type: string
+        model_name:
+          type: string
+        vendor:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+        last_test_status:
+          type: string
+          nullable: true
+        last_tested_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    LLMModelTestResult:
+      type: object
+      properties:
+        model_id:
+          type: integer
+        status:
+          type: string
+          enum: [connected, error]
+        message:
+          type: string
+        latency_ms:
+          type: integer
+        tested_at:
+          type: string
+          format: date-time
+
+    TestConfigRequest:
+      type: object
+      properties:
+        provider_id:
+          type: integer
+          description: 使用已保存的接入点
+        base_url:
+          type: string
+          description: 或手动填写 URL
+        api_key:
+          type: string
+          description: 手动填写 Key
+        model_name:
+          type: string
+      required: [model_name]
+
+    TaskConfigPublic:
+      type: object
+      properties:
+        id:
+          type: integer
+        task_key:
+          type: string
+        model_id:
+          type: integer
+          nullable: true
+        system_prompt:
+          type: string
+        default_system_prompt:
+          type: string
+        is_implemented:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    TaskConfigUpdate:
+      type: object
+      properties:
+        model_id:
+          type: integer
+        system_prompt:
+          type: string
+          description: 空字符串恢复默认
+
+    # ── Jobs ──
+    JobRead:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled]
+        progress_current:
+          type: integer
+        progress_total:
+          type: integer
+        progress_message:
+          type: string
+          nullable: true
+        logs:
+          type: array
+          items:
+            type: string
+        result:
+          type: object
+          nullable: true
+        error:
+          type: string
+          nullable: true
+        project_id:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    # ── Interface Automation ──
+    InterfaceSpecPublic:
+      type: object
+      properties:
+        id:
+          type: integer
+        project_id:
+          type: integer
+        filename:
+          type: string
+        spec_version:
+          type: string
+          description: "2.0" 或 "3.0.x"
+        title:
+          type: string
+        base_url:
+          type: string
+          nullable: true
+        uploaded_by:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+
+    ApiEndpointPublic:
+      type: object
+      properties:
+        id:
+          type: integer
+        spec_id:
+          type: integer
+        project_id:
+          type: integer
+        method:
+          type: string
+        path:
+          type: string
+        summary:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+          nullable: true
+        parameters:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              in:
+                type: string
+              required:
+                type: boolean
+              type:
+                type: string
+              description:
+                type: string
+          nullable: true
+        request_body:
+          type: object
+          nullable: true
+        responses:
+          type: object
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    ApiEndpointListItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        spec_id:
+          type: integer
+        method:
+          type: string
+        path:
+          type: string
+        summary:
+          type: string
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+          nullable: true
+
+    SwaggerUploadResponse:
+      type: object
+      properties:
+        spec:
+          $ref: '#/components/schemas/InterfaceSpecPublic'
+        endpoints_count:
+          type: integer
+        endpoints:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiEndpointPublic'
