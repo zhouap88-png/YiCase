@@ -80,15 +80,14 @@ def generate_test_points_for_module(
         }
 
     # 去重:跳过已有 ai_generated 测试点的需求点
-    existing_tp_rp_ids = {
-        row[0]
-        for row in session.exec(
+    existing_tp_rp_ids = set(
+        session.exec(
             select(TestPoint.requirement_point_id).where(
                 TestPoint.requirement_point_id.in_([rp.id for rp in rps]),
                 TestPoint.source == "ai_generated",
             )
-        )
-    }
+        ).all()
+    )
     skipped = len(existing_tp_rp_ids)
     rps = [rp for rp in rps if rp.id not in existing_tp_rp_ids]
 
@@ -185,14 +184,13 @@ def design_test_cases_for_module(
         }
 
     # 过滤掉已有用例的测试点(避免重复生成)
-    existing_tc_tp_ids = {
-        row[0]
-        for row in session.exec(
+    existing_tc_tp_ids = set(
+        session.exec(
             select(TestCase.test_point_id).where(
                 TestCase.test_point_id.in_([tp.id for tp in tps])
             )
-        )
-    }
+        ).all()
+    )
     pending_tps = [tp for tp in tps if tp.id not in existing_tc_tp_ids]
 
     if not pending_tps:
