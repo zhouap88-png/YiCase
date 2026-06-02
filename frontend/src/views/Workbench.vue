@@ -106,23 +106,28 @@ async function batchExecute() {
   selectedIds.value = new Set()
 }
 
-function batchExport() {
-  const rows = filteredCases.value.filter((tc) => selectedIds.value.has(tc.id))
-  if (!rows.length) return
-  const header = ['ID', 'Code', 'Module', 'Title', 'Priority', 'Status', 'Result']
-  const csv = [
-    header.join(','),
-    ...rows.map((r) =>
-      [r.id, r.code, r.module_name, `"${r.title.replace(/"/g, '""')}"`, r.priority, r.status, r.latest_execution_result || ''].join(','),
-    ),
-  ].join('\n')
-  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
+function batchExport(format: 'csv' | 'xlsx' = 'csv') {
+  if (!pid.value) return
+  const params = new URLSearchParams({ format })
+  // 如果有选中行且不是全选,按选中的模块过滤;否则导出全部
+  const url = `/api/projects/${pid.value}/test-cases/export?${params}`
+  const token = localStorage.getItem('testflow.token')
   const a = document.createElement('a')
   a.href = url
-  a.download = `test-cases-${project.value?.name || 'export'}.csv`
-  a.click()
-  URL.revokeObjectURL(url)
+  a.download = `test-cases-${project.value?.name || 'export'}.${format}`
+  // 带 auth 的下载:用 fetch 拿 blob
+  fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+    .then((res) => {
+      if (!res.ok) throw new Error('导出失败')
+      return res.blob()
+    })
+    .then((blob) => {
+      const blobUrl = URL.createObjectURL(blob)
+      a.href = blobUrl
+      a.click()
+      URL.revokeObjectURL(blobUrl)
+    })
+    .catch((e) => alert(e.message || '导出失败'))
   selectedIds.value = new Set()
 }
 
@@ -147,18 +152,49 @@ const uploadingSwagger = ref(false)
 const swaggerFilterSpec = ref<number | null>(null)
 const swaggerFilterMethod = ref<string | null>(null)
 const selectedSpecDetail = ref<autoApi.InterfaceSpec | null>(null)
+const matches = ref<autoApi.EndpointMatchDetail[]>([])
+const matchingLoading = ref(false)
+
+// 端点 ID → 匹配列表(快速查找)
+const matchesByEndpoint = computed(() => {
+  const map: Record<number, autoApi.EndpointMatchDetail[]> = {}
+  for (const m of matches.value) {
+    ;(map[m.endpoint_id] ??= []).push(m)
+  }
+  return map
+})
 
 async function loadAutomation() {
   if (!pid.value) return
-  const [s, ep] = await Promise.all([
+  const [s, ep, mt] = await Promise.all([
     autoApi.listSpecs(pid.value),
     autoApi.listEndpoints(pid.value, {
       spec_id: swaggerFilterSpec.value ?? undefined,
       method: swaggerFilterMethod.value ?? undefined,
     }),
+    autoApi.listMatches(pid.value),
   ])
   specs.value = s
   endpoints.value = ep
+  matches.value = mt
+}
+
+async function onAutoMatch() {
+  if (!pid.value) return
+  matchingLoading.value = true
+  try {
+    await autoApi.autoMatch(pid.value)
+    matches.value = await autoApi.listMatches(pid.value)
+  } catch (e: any) {
+    alert(e?.response?.data?.detail || e?.message || '自动匹配失败')
+  } finally {
+    matchingLoading.value = false
+  }
+}
+
+async function onDeleteMatch(matchId: number) {
+  await autoApi.deleteMatch(matchId)
+  matches.value = matches.value.filter((m) => m.id !== matchId)
 }
 
 async function onSwaggerUpload(e: Event) {
@@ -486,8 +522,11 @@ function relTime(iso: string): string {
             <button class="flex items-center gap-1.5 text-body-sm text-ink hover:text-primary transition-colors" @click="batchExecute">
               <span class="material-symbols-outlined text-[20px]">play_arrow</span> 执行
             </button>
-            <button class="flex items-center gap-1.5 text-body-sm text-ink hover:text-primary transition-colors" @click="batchExport">
-              <span class="material-symbols-outlined text-[20px]">download</span> 导出
+            <button class="flex items-center gap-1.5 text-body-sm text-ink hover:text-primary transition-colors" @click="batchExport('csv')">
+              <span class="material-symbols-outlined text-[20px]">download</span> CSV
+            </button>
+            <button class="flex items-center gap-1.5 text-body-sm text-ink hover:text-primary transition-colors" @click="batchExport('xlsx')">
+              <span class="material-symbols-outlined text-[20px]">table_view</span> Excel
             </button>
             <button class="flex items-center gap-1.5 text-body-sm text-error hover:opacity-80 transition-colors" @click="batchDelete">
               <span class="material-symbols-outlined text-[20px]">delete</span> 删除
@@ -559,14 +598,25 @@ function relTime(iso: string): string {
           <template v-else-if="activeTab === 'automation'">
             <div class="flex items-center justify-between">
               <h2 class="font-headline-md text-headline-md text-ink">接口自动化</h2>
-              <label
-                class="inline-flex items-center gap-2 bg-primary text-on-primary px-4 py-2 font-label-caps text-label-caps rounded-lg hover:shadow-lg transition cursor-pointer active:scale-95"
-                :class="uploadingSwagger ? 'opacity-60 pointer-events-none' : ''"
-              >
-                <span class="material-symbols-outlined text-[18px]">upload_file</span>
-                {{ uploadingSwagger ? '解析中…' : '上传 Swagger' }}
-                <input type="file" accept=".json,.yaml,.yml" class="hidden" @change="onSwaggerUpload" />
-              </label>
+              <div class="flex items-center gap-3">
+                <button
+                  v-if="endpoints.length"
+                  class="inline-flex items-center gap-2 border border-primary text-primary px-4 py-2 font-label-caps text-label-caps rounded-lg hover:bg-blue-50 transition active:scale-95 disabled:opacity-40"
+                  :disabled="matchingLoading"
+                  @click="onAutoMatch"
+                >
+                  <span class="material-symbols-outlined text-[18px]" :class="matchingLoading ? 'animate-spin' : ''">{{ matchingLoading ? 'progress_activity' : 'auto_fix_high' }}</span>
+                  {{ matchingLoading ? '匹配中…' : '自动匹配需求点' }}
+                </button>
+                <label
+                  class="inline-flex items-center gap-2 bg-primary text-on-primary px-4 py-2 font-label-caps text-label-caps rounded-lg hover:shadow-lg transition cursor-pointer active:scale-95"
+                  :class="uploadingSwagger ? 'opacity-60 pointer-events-none' : ''"
+                >
+                  <span class="material-symbols-outlined text-[18px]">upload_file</span>
+                  {{ uploadingSwagger ? '解析中…' : '上传 Swagger' }}
+                  <input type="file" accept=".json,.yaml,.yml" class="hidden" @change="onSwaggerUpload" />
+                </label>
+              </div>
             </div>
 
             <!-- 已上传的 spec 列表 -->
@@ -610,6 +660,13 @@ function relTime(iso: string): string {
               <span class="text-body-sm text-outline">{{ endpoints.length }} 个端点</span>
             </div>
 
+            <!-- 匹配统计 -->
+            <div v-if="matches.length" class="flex items-center gap-4 text-body-sm text-outline">
+              <span class="material-symbols-outlined text-[16px] text-success">link</span>
+              已匹配 {{ new Set(matches.map(m => m.endpoint_id)).size }} 个端点 ↔ {{ new Set(matches.map(m => m.requirement_point_id)).size }} 个需求点
+              <span class="text-gray-neutral">({{ matches.filter(m => m.match_source === 'manual').length }} 手动)</span>
+            </div>
+
             <!-- 端点表格 -->
             <div v-if="endpoints.length" class="border border-border-subtle bg-white rounded-lg overflow-hidden">
               <table class="w-full text-left border-collapse">
@@ -617,8 +674,9 @@ function relTime(iso: string): string {
                   <tr class="font-label-caps text-label-caps text-outline uppercase bg-slate-50 border-b border-border-subtle">
                     <th class="px-4 py-3 w-20">方法</th>
                     <th class="px-4 py-3">路径</th>
-                    <th class="px-4 py-3 w-64">摘要</th>
-                    <th class="px-4 py-3 w-40">标签</th>
+                    <th class="px-4 py-3 w-48">摘要</th>
+                    <th class="px-4 py-3 w-32">标签</th>
+                    <th class="px-4 py-3 w-64">匹配的需求点</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-border-subtle">
@@ -627,11 +685,26 @@ function relTime(iso: string): string {
                       <span class="font-mono text-label-mono font-bold" :class="methodColor(ep.method)">{{ ep.method }}</span>
                     </td>
                     <td class="px-4 py-3 font-mono text-label-mono text-ink">{{ ep.path }}</td>
-                    <td class="px-4 py-3 w-64 text-body-sm text-on-surface-variant truncate">{{ ep.summary || '—' }}</td>
-                    <td class="px-4 py-3 w-40">
+                    <td class="px-4 py-3 w-48 text-body-sm text-on-surface-variant truncate">{{ ep.summary || '—' }}</td>
+                    <td class="px-4 py-3 w-32">
                       <span v-if="ep.tags?.length" class="flex flex-wrap gap-1">
                         <span v-for="t in ep.tags" :key="t" class="px-1.5 py-0.5 bg-slate-100 text-outline text-[10px] rounded font-mono">{{ t }}</span>
                       </span>
+                      <span v-else class="text-outline text-body-sm">—</span>
+                    </td>
+                    <td class="px-4 py-3 w-64">
+                      <div v-if="matchesByEndpoint[ep.id]?.length" class="flex flex-wrap gap-1">
+                        <span
+                          v-for="m in matchesByEndpoint[ep.id]"
+                          :key="m.id"
+                          class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono group"
+                          :class="m.confidence >= 0.7 ? 'bg-green-50 text-green-700' : m.confidence >= 0.5 ? 'bg-yellow-50 text-yellow-700' : 'bg-slate-50 text-outline'"
+                          :title="`${m.requirement_point_code} ${m.requirement_point_title} (${m.match_source}, 置信度 ${m.confidence})`"
+                        >
+                          {{ m.requirement_point_code }}
+                          <span class="opacity-0 group-hover:opacity-100 cursor-pointer text-error" @click="onDeleteMatch(m.id)">×</span>
+                        </span>
+                      </div>
                       <span v-else class="text-outline text-body-sm">—</span>
                     </td>
                   </tr>

@@ -1,8 +1,11 @@
-"""测试用例 API:项目级列表(带过滤)、单条 CRUD。"""
+"""测试用例 API:项目级列表(带过滤)、单条 CRUD、导出。"""
+import csv
+import io
 from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func
 from sqlmodel import Session, select
 
@@ -160,3 +163,143 @@ def delete_test_case(case_id: int, session: SessionDep, user: CurrentUser) -> No
     case = _verify_case_access(case_id, session, user.id)
     session.delete(case)
     session.commit()
+
+
+def _collect_export_rows(project_id: int, session: Session, module_id: int | None = None):
+    """查询导出数据:用例 + 模块名 + 最近执行结果。"""
+    latest_subq = (
+        select(
+            TestCaseExecution.test_case_id,
+            func.max(TestCaseExecution.executed_at).label("latest_at"),
+        )
+        .group_by(TestCaseExecution.test_case_id)
+        .subquery()
+    )
+    stmt = (
+        select(TestCase, Module.name, TestCaseExecution.result)
+        .join(TestPoint, TestPoint.id == TestCase.test_point_id)
+        .join(RequirementPoint, RequirementPoint.id == TestPoint.requirement_point_id)
+        .join(Module, Module.id == RequirementPoint.module_id)
+        .outerjoin(latest_subq, latest_subq.c.test_case_id == TestCase.id)
+        .outerjoin(
+            TestCaseExecution,
+            (TestCaseExecution.test_case_id == TestCase.id)
+            & (TestCaseExecution.executed_at == latest_subq.c.latest_at),
+        )
+        .where(Module.project_id == project_id)
+    )
+    if module_id is not None:
+        stmt = stmt.where(Module.id == module_id)
+    stmt = stmt.order_by(Module.order_num, TestCase.code)
+    return session.exec(stmt).all()
+
+
+def _flatten_steps(steps: list[dict] | None) -> list[str]:
+    """把 steps JSON 拍平成 [动作1, 预期1, 动作2, 预期2, ...]。"""
+    if not steps:
+        return []
+    parts = []
+    for s in steps:
+        parts.append(s.get("action", ""))
+        parts.append(s.get("expected", ""))
+    return parts
+
+
+EXPORT_HEADERS = [
+    "用例编号", "模块", "标题", "优先级", "状态", "前置条件",
+    "步骤(动作/预期)", "设计方法", "测试类别", "来源", "最近执行结果",
+]
+
+
+def _rows_to_csv(rows) -> StreamingResponse:
+    buf = io.StringIO()
+    buf.write("﻿")  # BOM for Excel
+    writer = csv.writer(buf)
+    writer.writerow(EXPORT_HEADERS)
+    for case, mod_name, exec_result in rows:
+        steps_text = ""
+        if case.steps:
+            parts = []
+            for i, s in enumerate(case.steps, 1):
+                parts.append(f"{i}. {s.get('action', '')} → {s.get('expected', '')}")
+            steps_text = "\n".join(parts)
+        writer.writerow([
+            case.code, mod_name, case.title, case.priority, case.status,
+            case.preconditions or "", steps_text, case.design_method or "",
+            case.test_category or "", case.source, exec_result or "",
+        ])
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename=test-cases.csv"},
+    )
+
+
+def _rows_to_xlsx(rows) -> StreamingResponse:
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "测试用例"
+
+    # 表头样式
+    header_font = Font(bold=True, color="FFFFFF")
+    header_fill = PatternFill(start_color="4472C4", end_color="4472C4", fill_type="solid")
+    wrap = Alignment(wrap_text=True, vertical="top")
+
+    for col, h in enumerate(EXPORT_HEADERS, 1):
+        cell = ws.cell(row=1, column=col, value=h)
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = wrap
+
+    for row_idx, (case, mod_name, exec_result) in enumerate(rows, 2):
+        steps_text = ""
+        if case.steps:
+            parts = []
+            for i, s in enumerate(case.steps, 1):
+                parts.append(f"{i}. {s.get('action', '')} → {s.get('expected', '')}")
+            steps_text = "\n".join(parts)
+        ws.cell(row=row_idx, column=1, value=case.code)
+        ws.cell(row=row_idx, column=2, value=mod_name)
+        ws.cell(row=row_idx, column=3, value=case.title)
+        ws.cell(row=row_idx, column=4, value=case.priority)
+        ws.cell(row=row_idx, column=5, value=case.status)
+        ws.cell(row=row_idx, column=6, value=case.preconditions or "").alignment = wrap
+        ws.cell(row=row_idx, column=7, value=steps_text).alignment = wrap
+        ws.cell(row=row_idx, column=8, value=case.design_method or "")
+        ws.cell(row=row_idx, column=9, value=case.test_category or "")
+        ws.cell(row=row_idx, column=10, value=case.source)
+        ws.cell(row=row_idx, column=11, value=exec_result or "")
+
+    # 列宽
+    widths = [12, 14, 40, 8, 10, 30, 50, 14, 12, 12, 12]
+    for i, w in enumerate(widths, 1):
+        ws.column_dimensions[chr(64 + i)].width = w
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=test-cases.xlsx"},
+    )
+
+
+@router.get("/projects/{project_id}/test-cases/export")
+def export_test_cases(
+    project_id: int,
+    session: SessionDep,
+    user: CurrentUser,
+    format: str = Query("csv", pattern="^(csv|xlsx)$"),
+    module_id: int | None = None,
+) -> StreamingResponse:
+    """导出测试用例(完整字段:含步骤/前置条件/预期结果)。"""
+    _verify_project_access(project_id, session, user.id)
+    rows = _collect_export_rows(project_id, session, module_id)
+    if format == "xlsx":
+        return _rows_to_xlsx(rows)
+    return _rows_to_csv(rows)

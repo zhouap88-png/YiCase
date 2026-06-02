@@ -14,6 +14,7 @@ from app.models.llm_model import LLMModel
 from app.models.task_config import TaskConfig
 from app.models.job import Job
 from app.models.interface_spec import InterfaceSpec, ApiEndpoint
+from app.models.endpoint_match import EndpointMatch
 
 __all__ = [
     "User",
@@ -30,4 +31,5 @@ __all__ = [
     "Job",
     "InterfaceSpec",
     "ApiEndpoint",
+    "EndpointMatch",
 ]

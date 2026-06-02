@@ -64,3 +64,62 @@ export async function listEndpoints(
 export async function deleteSpec(specId: number): Promise<void> {
   await apiClient.delete(`/specs/${specId}`)
 }
+
+// === M2: 端点↔需求点匹配 ===
+
+export interface EndpointMatchDetail {
+  id: number
+  endpoint_id: number
+  endpoint_method: string
+  endpoint_path: string
+  endpoint_summary: string | null
+  requirement_point_id: number
+  requirement_point_code: string
+  requirement_point_title: string
+  confidence: number
+  match_source: string
+}
+
+export interface EndpointMatchPublic {
+  id: number
+  endpoint_id: number
+  requirement_point_id: number
+  project_id: number
+  confidence: number
+  match_source: string
+  created_at: string
+}
+
+export async function autoMatch(projectId: number): Promise<EndpointMatchPublic[]> {
+  const { data } = await apiClient.post<EndpointMatchPublic[]>(
+    `/projects/${projectId}/endpoint-matches/auto`,
+  )
+  return data
+}
+
+export async function listMatches(
+  projectId: number,
+  params?: { endpoint_id?: number; requirement_point_id?: number },
+): Promise<EndpointMatchDetail[]> {
+  const { data } = await apiClient.get<EndpointMatchDetail[]>(
+    `/projects/${projectId}/endpoint-matches`,
+    { params },
+  )
+  return data
+}
+
+export async function createMatch(
+  projectId: number,
+  endpointId: number,
+  requirementPointId: number,
+): Promise<EndpointMatchPublic> {
+  const { data } = await apiClient.post<EndpointMatchPublic>(
+    `/projects/${projectId}/endpoint-matches`,
+    { endpoint_id: endpointId, requirement_point_id: requirementPointId },
+  )
+  return data
+}
+
+export async function deleteMatch(matchId: number): Promise<void> {
+  await apiClient.delete(`/endpoint-matches/${matchId}`)
+}

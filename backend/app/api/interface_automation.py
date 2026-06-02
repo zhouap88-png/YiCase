@@ -1,4 +1,4 @@
-"""接口自动化 API: Swagger 上传 + 端点解析。"""
+"""接口自动化 API: Swagger 上传 + 端点解析 + M2 匹配。"""
 import json
 
 import yaml
@@ -6,14 +6,20 @@ from fastapi import APIRouter, HTTPException, UploadFile, status
 from sqlmodel import Session, select
 
 from app.core.dependencies import CurrentUser, SessionDep
+from app.models.endpoint_match import EndpointMatch
 from app.models.interface_spec import ApiEndpoint, InterfaceSpec
 from app.models.project import Project
+from app.models.requirement import RequirementPoint
 from app.schemas.interface_automation import (
     ApiEndpointListItem,
     ApiEndpointPublic,
+    EndpointMatchDetail,
+    EndpointMatchPublic,
     InterfaceSpecPublic,
+    MatchCreate,
     SwaggerUploadResponse,
 )
+from app.services import match_service
 from app.services.swagger_parser import parse_spec
 
 router = APIRouter(tags=["interface-automation"])
@@ -205,4 +211,138 @@ def delete_spec(
     if project is None or project.owner_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Spec not found")
     session.delete(spec)
+    session.commit()
+
+
+# === M2: 端点↔需求点匹配 ===
+
+
+@router.post(
+    "/projects/{project_id}/endpoint-matches/auto",
+    response_model=list[EndpointMatchPublic],
+    summary="自动匹配端点↔需求点(清除旧的自动匹配,重新生成)",
+)
+def auto_match_endpoints(
+    project_id: int,
+    session: SessionDep,
+    user: CurrentUser,
+) -> list[EndpointMatch]:
+    _verify_project(project_id, session, user.id)
+    return match_service.auto_match(project_id, session)
+
+
+@router.get(
+    "/projects/{project_id}/endpoint-matches",
+    response_model=list[EndpointMatchDetail],
+    summary="获取项目端点匹配列表(含端点和需求点详情)",
+)
+def list_matches(
+    project_id: int,
+    session: SessionDep,
+    user: CurrentUser,
+    endpoint_id: int | None = None,
+    requirement_point_id: int | None = None,
+) -> list[dict]:
+    _verify_project(project_id, session, user.id)
+    stmt = select(EndpointMatch).where(EndpointMatch.project_id == project_id)
+    if endpoint_id is not None:
+        stmt = stmt.where(EndpointMatch.endpoint_id == endpoint_id)
+    if requirement_point_id is not None:
+        stmt = stmt.where(EndpointMatch.requirement_point_id == requirement_point_id)
+    stmt = stmt.order_by(EndpointMatch.confidence.desc())
+
+    matches = list(session.exec(stmt))
+    if not matches:
+        return []
+
+    # 批量查端点和需求点
+    ep_ids = {m.endpoint_id for m in matches}
+    rp_ids = {m.requirement_point_id for m in matches}
+    endpoints = {ep.id: ep for ep in session.exec(select(ApiEndpoint).where(ApiEndpoint.id.in_(ep_ids)))}
+    rps = {rp.id: rp for rp in session.exec(select(RequirementPoint).where(RequirementPoint.id.in_(rp_ids)))}
+
+    result = []
+    for m in matches:
+        ep = endpoints.get(m.endpoint_id)
+        rp = rps.get(m.requirement_point_id)
+        if ep and rp:
+            result.append(EndpointMatchDetail(
+                id=m.id,
+                endpoint_id=m.endpoint_id,
+                endpoint_method=ep.method,
+                endpoint_path=ep.path,
+                endpoint_summary=ep.summary,
+                requirement_point_id=m.requirement_point_id,
+                requirement_point_code=rp.code,
+                requirement_point_title=rp.title,
+                confidence=m.confidence,
+                match_source=m.match_source,
+            ))
+    return result
+
+
+@router.post(
+    "/projects/{project_id}/endpoint-matches",
+    response_model=EndpointMatchPublic,
+    status_code=status.HTTP_201_CREATED,
+    summary="手动创建端点↔需求点匹配",
+)
+def create_match(
+    project_id: int,
+    payload: MatchCreate,
+    session: SessionDep,
+    user: CurrentUser,
+) -> EndpointMatch:
+    _verify_project(project_id, session, user.id)
+    # 校验端点属于该项目
+    ep = session.get(ApiEndpoint, payload.endpoint_id)
+    if ep is None or ep.project_id != project_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Endpoint not found")
+    # 校验需求点属于该项目
+    rp = session.get(RequirementPoint, payload.requirement_point_id)
+    if rp is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement point not found")
+    from app.models.module import Module
+    module = session.get(Module, rp.module_id)
+    if module is None or module.project_id != project_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement point not found")
+    # 检查重复
+    existing = session.exec(
+        select(EndpointMatch).where(
+            EndpointMatch.endpoint_id == payload.endpoint_id,
+            EndpointMatch.requirement_point_id == payload.requirement_point_id,
+        )
+    ).first()
+    if existing:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Match already exists")
+    match = EndpointMatch(
+        endpoint_id=payload.endpoint_id,
+        requirement_point_id=payload.requirement_point_id,
+        project_id=project_id,
+        confidence=1.0,
+        match_source="manual",
+    )
+    session.add(match)
+    session.commit()
+    session.refresh(match)
+    return match
+
+
+@router.delete(
+    "/endpoint-matches/{match_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="删除匹配",
+)
+def delete_match(
+    match_id: int,
+    session: SessionDep,
+    user: CurrentUser,
+) -> None:
+    match = session.get(EndpointMatch, match_id)
+    if match is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Match not found")
+    project = session.get(Project, match.project_id)
+    if project is None or project.owner_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Match not found")
+    session.delete(match)
     session.commit()
