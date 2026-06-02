@@ -91,6 +91,16 @@ class LLMModelTestResult(SQLModel):
     tested_at: datetime
 
 
+class TestConfigRequest(SQLModel):
+    """测试一份模型配置:传 provider_id(用库里 key)或 base_url+api_key(新建时),
+    对 model_name 发一次极小 chat 验证是否生效。"""
+
+    provider_id: int | None = None
+    base_url: str | None = None
+    api_key: str | None = None
+    model_name: str
+
+
 # === 任务配置 TaskConfig ===
 
 

@@ -23,6 +23,7 @@ from app.schemas.ai_config import (
     LLMProviderUpdate,
     TaskConfigPublic,
     TaskConfigUpdate,
+    TestConfigRequest,
     is_masked_or_empty,
     mask_key,
 )
@@ -250,6 +251,48 @@ def test_model(
         latency_ms=latency_ms,
         tested_at=now,
     )
+
+
+@router.post("/test-config")
+def test_config(
+    payload: TestConfigRequest, session: SessionDep, user: CurrentUser
+) -> dict:
+    """测试一份模型配置是否生效:用给定 base_url + key 对 model_name 发一次极小 chat。
+
+    base_url/key 来源:
+      - provider_id:用库里 base_url + 明文 key(已有接入点)。
+      - base_url + api_key:新建接入点、保存前先测(前端手里有明文 key)。
+    返回 {status: connected/error, message, latency_ms};不抛。
+    """
+    base_url = payload.base_url
+    api_key = payload.api_key
+    if payload.provider_id is not None:
+        provider = _get_provider(payload.provider_id, session)
+        base_url = provider.base_url
+        if is_masked_or_empty(api_key):
+            api_key = provider.api_key
+    if not base_url or not payload.model_name:
+        return {"status": "error", "message": "缺少 base_url 或 model_name", "latency_ms": None}
+
+    start = time.perf_counter()
+    try:
+        client = OpenAI(api_key=api_key or "sk-none", base_url=base_url, timeout=15.0)
+        client.chat.completions.create(
+            model=payload.model_name,
+            messages=[{"role": "user", "content": "ping"}],
+            max_tokens=1,
+        )
+        return {
+            "status": "connected",
+            "message": "chat ok",
+            "latency_ms": int((time.perf_counter() - start) * 1000),
+        }
+    except Exception as exc:
+        return {
+            "status": "error",
+            "message": str(exc)[:480],
+            "latency_ms": int((time.perf_counter() - start) * 1000),
+        }
 
 
 # === 任务配置 Tasks ===

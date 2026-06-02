@@ -103,6 +103,24 @@ export async function testModel(id: number): Promise<TestResult> {
   return data
 }
 
+// 测试一份模型配置是否生效(对 model_name 发一次极小 chat)。
+// 传 provider_id(用库里 key)或 base_url+api_key(新建接入点时)。失败返回 error 状态,不抛。
+export interface TestConfigResult {
+  status: string // connected / error
+  message: string
+  latency_ms: number | null
+}
+export interface TestConfigQuery {
+  provider_id?: number
+  base_url?: string
+  api_key?: string
+  model_name: string
+}
+export async function testConfig(query: TestConfigQuery): Promise<TestConfigResult> {
+  const { data } = await apiClient.post<TestConfigResult>('/ai-config/test-config', query)
+  return data
+}
+
 // === Tasks ===
 export async function listTasks(): Promise<TaskConfig[]> {
   const { data } = await apiClient.get<TaskConfig[]>('/ai-config/tasks')

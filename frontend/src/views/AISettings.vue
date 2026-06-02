@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import * as aiApi from '@/api/ai'
+import {
+  VENDOR_PRESETS,
+  findVendorPreset,
+  guessVendorByBaseUrl,
+  CUSTOM_VENDOR_KEY,
+} from '@/constants/vendors'
 
 // 4 个任务的展示元数据(前端拥有 label/icon/顺序,与后端 task_key 对齐)
 const TASK_META: Record<string, { label: string; en: string; desc: string; icon: string }> = {
@@ -76,52 +82,202 @@ async function loadAll() {
 onMounted(loadAll)
 
 // === 模型弹窗 ===
+// 接入点(选已有 / 新建厂商)+ 模型名称(手填)+ 测试按钮(验证配置是否生效)。
 const modelModal = reactive({
   open: false,
   id: null as number | null,
-  provider_id: null as number | null,
-  name: '',
-  model_name: '',
-  vendor: '',
   busy: false,
+  // 接入点
+  providerMode: 'existing' as 'existing' | 'new',
+  provider_id: null as number | null,
+  // 新建接入点
+  vendorKey: VENDOR_PRESETS[0].key,
+  baseUrl: '',
+  apiKey: '',
+  // 模型
+  name: '', // 展示名(留空则取模型名)
+  model_name: '', // 模型 id(手填)
+  vendor: '', // 厂商标签(编辑时显示)
+  // 测试
+  testing: false,
+  testOk: null as boolean | null,
+  testMsg: '',
 })
+
+function resetTest() {
+  modelModal.testing = false
+  modelModal.testOk = null
+  modelModal.testMsg = ''
+}
+
 function openCreateModel() {
+  const v = VENDOR_PRESETS[0]
   Object.assign(modelModal, {
     open: true,
     id: null,
+    busy: false,
+    providerMode: providers.value.length ? 'existing' : 'new',
     provider_id: providers.value[0]?.id ?? null,
+    vendorKey: v.key,
+    baseUrl: v.base_url,
+    apiKey: '',
     name: '',
     model_name: '',
     vendor: '',
-    busy: false,
+    testing: false,
+    testOk: null,
+    testMsg: '',
   })
 }
+
 function openEditModel(m: aiApi.AIModel) {
   Object.assign(modelModal, {
     open: true,
     id: m.id,
+    busy: false,
+    providerMode: 'existing',
     provider_id: m.provider_id,
+    vendorKey: m.vendor || CUSTOM_VENDOR_KEY,
+    baseUrl: '',
+    apiKey: '',
     name: m.name,
     model_name: m.model_name,
     vendor: m.vendor,
-    busy: false,
+    testing: false,
+    testOk: null,
+    testMsg: '',
   })
 }
-async function submitModel() {
-  if (!modelModal.provider_id || !modelModal.name.trim() || !modelModal.model_name.trim()) {
-    error.value = '请填写服务商、模型名称与模型 ID'
+
+function setProviderMode(mode: 'existing' | 'new') {
+  modelModal.providerMode = mode
+  resetTest()
+  if (mode === 'existing') {
+    if (!modelModal.provider_id) modelModal.provider_id = providers.value[0]?.id ?? null
+  } else {
+    onVendorChange()
+  }
+}
+
+// 选厂商 → 自动填 base_url(可改)
+function onVendorChange() {
+  const p = findVendorPreset(modelModal.vendorKey)
+  if (p) modelModal.baseUrl = p.base_url
+  resetTest()
+}
+
+// 当前上下文的模型名建议(datalist 用,非强制——用户仍可自由输入)
+const modelSuggestions = computed<string[]>(() => {
+  if (modelModal.providerMode === 'new') {
+    return findVendorPreset(modelModal.vendorKey)?.models ?? []
+  }
+  const p = providers.value.find((x) => x.id === modelModal.provider_id)
+  return findVendorPreset(guessVendorByBaseUrl(p?.base_url || ''))?.models ?? []
+})
+
+function providerDisplayName(): string {
+  const p = findVendorPreset(modelModal.vendorKey)
+  if (p && p.key !== CUSTOM_VENDOR_KEY) return p.label
+  try {
+    return new URL(modelModal.baseUrl).host
+  } catch {
+    return modelModal.baseUrl.trim() || '自定义接入点'
+  }
+}
+
+// 测试当前配置是否生效:对填的 model_name 发一次极小 chat
+async function runConfigTest() {
+  if (!modelModal.model_name.trim()) {
+    modelModal.testOk = false
+    modelModal.testMsg = '请先填模型名称'
     return
   }
+  if (modelModal.providerMode === 'new' && !modelModal.baseUrl.trim()) {
+    modelModal.testOk = false
+    modelModal.testMsg = '请先填 Base URL'
+    return
+  }
+  modelModal.testing = true
+  modelModal.testOk = null
+  modelModal.testMsg = ''
+  try {
+    const query =
+      modelModal.providerMode === 'existing' && modelModal.provider_id
+        ? { provider_id: modelModal.provider_id, model_name: modelModal.model_name.trim() }
+        : {
+            base_url: modelModal.baseUrl.trim(),
+            api_key: modelModal.apiKey,
+            model_name: modelModal.model_name.trim(),
+          }
+    const r = await aiApi.testConfig(query)
+    modelModal.testOk = r.status === 'connected'
+    modelModal.testMsg =
+      r.status === 'connected' ? `连通 · ${r.latency_ms ?? '?'}ms` : r.message
+  } catch (e: any) {
+    modelModal.testOk = false
+    modelModal.testMsg = e?.response?.data?.detail || e?.message || '测试失败'
+  } finally {
+    modelModal.testing = false
+  }
+}
+
+async function submitModel() {
+  const modelName = modelModal.model_name.trim()
+  if (!modelName) {
+    error.value = '请填写模型名称'
+    return
+  }
+  const displayName = modelModal.name.trim() || modelName
   modelModal.busy = true
   try {
-    const payload = {
-      provider_id: modelModal.provider_id as number,
-      name: modelModal.name.trim(),
-      model_name: modelModal.model_name.trim(),
-      vendor: modelModal.vendor.trim(),
+    if (modelModal.id) {
+      // 编辑:单条更新
+      if (!modelModal.provider_id) {
+        error.value = '请选择服务商'
+        modelModal.busy = false
+        return
+      }
+      await aiApi.updateModel(modelModal.id, {
+        provider_id: modelModal.provider_id,
+        name: displayName,
+        model_name: modelName,
+        vendor: modelModal.vendor.trim(),
+      })
+    } else {
+      // 新建:必要时先建接入点,再建模型
+      let providerId = modelModal.provider_id
+      let vendorTag = ''
+      if (modelModal.providerMode === 'new') {
+        if (!modelModal.baseUrl.trim()) {
+          error.value = '请填写 Base URL'
+          modelModal.busy = false
+          return
+        }
+        const created = await aiApi.createProvider({
+          name: providerDisplayName(),
+          base_url: modelModal.baseUrl.trim(),
+          api_key: modelModal.apiKey,
+        })
+        providerId = created.id
+        vendorTag = modelModal.vendorKey === CUSTOM_VENDOR_KEY ? '' : modelModal.vendorKey
+      } else {
+        if (!providerId) {
+          error.value = '请选择或新建接入点'
+          modelModal.busy = false
+          return
+        }
+        const g = guessVendorByBaseUrl(
+          providers.value.find((p) => p.id === providerId)?.base_url || '',
+        )
+        vendorTag = g === CUSTOM_VENDOR_KEY ? '' : g
+      }
+      await aiApi.createModel({
+        provider_id: providerId,
+        name: displayName,
+        model_name: modelName,
+        vendor: vendorTag,
+      })
     }
-    if (modelModal.id) await aiApi.updateModel(modelModal.id, payload)
-    else await aiApi.createModel(payload)
     modelModal.open = false
     await loadAll()
   } catch (e: any) {
@@ -416,24 +572,95 @@ const promptDirty = (t: aiApi.TaskConfig) => (promptDraft[t.task_key] ?? '') !==
           <h3 class="font-headline-md text-headline-md text-ink">{{ modelModal.id ? '编辑模型' : '添加模型' }}</h3>
           <button class="text-outline hover:text-ink" @click="modelModal.open = false"><span class="material-symbols-outlined">close</span></button>
         </div>
-        <div class="p-6 space-y-4">
+        <div class="p-6 space-y-4 max-h-[72vh] overflow-y-auto">
+          <!-- 接入点 -->
           <div>
-            <label class="font-label-caps text-label-caps text-outline block mb-1.5">服务商</label>
-            <select v-model.number="modelModal.provider_id" class="w-full h-10 px-3 border border-border-subtle focus:border-primary outline-none bg-white">
-              <option v-for="p in providers" :key="p.id" :value="p.id">{{ p.name }}</option>
+            <label class="font-label-caps text-label-caps text-outline block mb-1.5">接入点</label>
+            <div v-if="!modelModal.id" class="flex gap-2 mb-2">
+              <button
+                class="px-3 py-1.5 border text-label-caps font-label-caps transition disabled:opacity-40"
+                :class="modelModal.providerMode === 'existing' ? 'border-primary text-primary bg-primary/5' : 'border-border-subtle text-outline hover:bg-gray-50'"
+                :disabled="!providers.length"
+                @click="setProviderMode('existing')"
+              >选择已有</button>
+              <button
+                class="px-3 py-1.5 border text-label-caps font-label-caps transition"
+                :class="modelModal.providerMode === 'new' ? 'border-primary text-primary bg-primary/5' : 'border-border-subtle text-outline hover:bg-gray-50'"
+                @click="setProviderMode('new')"
+              >+ 新建接入点</button>
+            </div>
+
+            <select
+              v-if="modelModal.providerMode === 'existing'"
+              v-model.number="modelModal.provider_id"
+              class="w-full h-10 px-3 border border-border-subtle focus:border-primary outline-none bg-white"
+              @change="resetTest"
+            >
+              <option v-if="!providers.length" :value="null" disabled>暂无接入点,请「新建接入点」</option>
+              <option v-for="p in providers" :key="p.id" :value="p.id">{{ p.name }} · {{ p.base_url }}</option>
             </select>
+
+            <div v-else class="space-y-3 border border-border-subtle p-3 bg-gray-50">
+              <div>
+                <label class="font-label-caps text-label-caps text-outline block mb-1.5">厂商</label>
+                <select
+                  v-model="modelModal.vendorKey"
+                  class="w-full h-10 px-3 border border-border-subtle focus:border-primary outline-none bg-white"
+                  @change="onVendorChange"
+                >
+                  <option v-for="v in VENDOR_PRESETS" :key="v.key" :value="v.key">{{ v.label }}</option>
+                </select>
+              </div>
+              <div>
+                <label class="font-label-caps text-label-caps text-outline block mb-1.5">Base URL</label>
+                <input v-model="modelModal.baseUrl" class="w-full h-10 px-3 border border-border-subtle focus:border-primary outline-none bg-white font-mono text-label-mono" placeholder="https://api.openai.com/v1" @input="resetTest" />
+              </div>
+              <div>
+                <label class="font-label-caps text-label-caps text-outline block mb-1.5">API Key</label>
+                <input v-model="modelModal.apiKey" class="w-full h-10 px-3 border border-border-subtle focus:border-primary outline-none bg-white font-mono text-label-mono" placeholder="sk-..." @input="resetTest" />
+              </div>
+            </div>
           </div>
+
+          <!-- 模型名称(手填,datalist 仅作建议) -->
           <div>
-            <label class="font-label-caps text-label-caps text-outline block mb-1.5">模型名称(展示)</label>
-            <input v-model="modelModal.name" class="w-full h-10 px-3 border border-border-subtle focus:border-primary outline-none" placeholder="如 GPT-4 Turbo" />
+            <label class="font-label-caps text-label-caps text-outline block mb-1.5">模型名称(发给 API 的 model)</label>
+            <input
+              v-model="modelModal.model_name"
+              list="model-suggestions"
+              class="w-full h-10 px-3 border border-border-subtle focus:border-primary outline-none font-mono text-label-mono"
+              placeholder="如 gpt-4o / deepseek-chat / GLM-5.1"
+              @input="resetTest"
+            />
+            <datalist id="model-suggestions">
+              <option v-for="s in modelSuggestions" :key="s" :value="s" />
+            </datalist>
           </div>
+
+          <!-- 展示名(可选) -->
           <div>
-            <label class="font-label-caps text-label-caps text-outline block mb-1.5">模型 ID(发给 API 的 model)</label>
-            <input v-model="modelModal.model_name" class="w-full h-10 px-3 border border-border-subtle focus:border-primary outline-none font-mono text-label-mono" placeholder="如 gpt-4-1106-preview / GLM-5.1" />
+            <label class="font-label-caps text-label-caps text-outline block mb-1.5">展示名(可选,留空取模型名)</label>
+            <input v-model="modelModal.name" class="w-full h-10 px-3 border border-border-subtle focus:border-primary outline-none" :placeholder="modelModal.model_name || '如 GPT-4o'" />
           </div>
-          <div>
-            <label class="font-label-caps text-label-caps text-outline block mb-1.5">厂商标签(可选)</label>
-            <input v-model="modelModal.vendor" class="w-full h-10 px-3 border border-border-subtle focus:border-primary outline-none" placeholder="如 openai / anthropic / glm" />
+
+          <!-- 测试配置是否生效 -->
+          <div class="flex items-center gap-3 pt-1">
+            <button
+              class="px-4 py-2 border border-border-subtle font-label-caps text-label-caps text-outline hover:bg-gray-50 transition flex items-center gap-1 disabled:opacity-40"
+              :disabled="modelModal.testing"
+              @click="runConfigTest"
+            >
+              <span class="material-symbols-outlined text-[16px]" :class="modelModal.testing ? 'animate-spin' : ''">{{ modelModal.testing ? 'progress_activity' : 'wifi_tethering' }}</span>
+              {{ modelModal.testing ? '测试中…' : '测试配置' }}
+            </button>
+            <span
+              v-if="modelModal.testMsg"
+              class="font-mono text-label-mono truncate"
+              :class="modelModal.testOk === true ? 'text-success' : modelModal.testOk === false ? 'text-error' : 'text-outline'"
+              :title="modelModal.testMsg"
+            >
+              <span v-if="modelModal.testOk !== null" class="mr-1">{{ modelModal.testOk ? '✓' : '✗' }}</span>{{ modelModal.testMsg }}
+            </span>
           </div>
         </div>
         <div class="px-6 py-4 border-t border-border-subtle flex justify-end gap-3">
