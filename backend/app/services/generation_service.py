@@ -1,8 +1,10 @@
 """测试点 / 测试用例生成业务编排。
 
-按模块同步触发,避免一次性处理整个项目超 nginx timeout。
-后续 Week 2 末 / Week 4 接入 Redis 异步队列做真正的批量。
+按模块触发。这两个函数既被同步 HTTP endpoint 直接调用,也被后台 Job
+worker 复用(传入 progress_cb 汇报细粒度进度);progress_cb 为 None 时行为不变。
 """
+from collections.abc import Callable
+
 from sqlmodel import Session, func, select
 
 from app.models.module import Module
@@ -28,9 +30,12 @@ def _verify_module_access(
 
 
 def generate_test_points_for_module(
-    module_id: int, session: Session, user_id: int
+    module_id: int,
+    session: Session,
+    user_id: int,
+    progress_cb: Callable[[int, int, str], None] | None = None,
 ) -> dict:
-    """为模块下所有需求点同步生成测试点。"""
+    """为模块下所有需求点生成测试点。"""
     module = _verify_module_access(module_id, session, user_id)
 
     rps = session.exec(
@@ -53,7 +58,8 @@ def generate_test_points_for_module(
     tp_count = 0
     errors: list[dict] = []
 
-    for rp in rps:
+    total = len(rps)
+    for i, rp in enumerate(rps):
         try:
             result = llm_client.generate_test_points(
                 rp.content,
@@ -64,6 +70,8 @@ def generate_test_points_for_module(
             )
         except Exception as exc:
             errors.append({"requirement_point_id": rp.id, "error": str(exc)})
+            if progress_cb:
+                progress_cb(i + 1, total, f"「{module.name}」需求点 {i + 1}/{total}")
             continue
 
         for idx, draft in enumerate(result.test_points):
@@ -81,6 +89,9 @@ def generate_test_points_for_module(
             next_tp_seq += 1
             tp_count += 1
 
+        if progress_cb:
+            progress_cb(i + 1, total, f"「{module.name}」需求点 {i + 1}/{total}")
+
     session.commit()
 
     return {
@@ -93,9 +104,12 @@ def generate_test_points_for_module(
 
 
 def design_test_cases_for_module(
-    module_id: int, session: Session, user_id: int
+    module_id: int,
+    session: Session,
+    user_id: int,
+    progress_cb: Callable[[int, int, str], None] | None = None,
 ) -> dict:
-    """为模块下所有测试点(还没有用例的)同步设计测试用例。"""
+    """为模块下所有测试点(还没有用例的)设计测试用例。"""
     module = _verify_module_access(module_id, session, user_id)
 
     # 找该 module 下的 test_points,以及它们已有的 test_cases
@@ -157,8 +171,10 @@ def design_test_cases_for_module(
 
     # 分批调用,避免单次 prompt 太长(prompts.py 鼓励批次)
     BATCH_SIZE = 5
+    total_batches = (len(tps_payload) + BATCH_SIZE - 1) // BATCH_SIZE
     for batch_idx in range(0, len(tps_payload), BATCH_SIZE):
         batch = tps_payload[batch_idx : batch_idx + BATCH_SIZE]
+        batch_no = batch_idx // BATCH_SIZE + 1
         try:
             result = llm_client.design_test_cases(
                 batch,
@@ -169,6 +185,8 @@ def design_test_cases_for_module(
             )
         except Exception as exc:
             errors.append({"batch_start": batch_idx, "error": str(exc)})
+            if progress_cb:
+                progress_cb(batch_no, total_batches, f"「{module.name}」用例批次 {batch_no}/{total_batches}")
             continue
 
         # 用 test_point_id 找回对应 TestPoint,落库
@@ -203,6 +221,9 @@ def design_test_cases_for_module(
             )
             next_tc_seq += 1
             tc_count += 1
+
+        if progress_cb:
+            progress_cb(batch_no, total_batches, f"「{module.name}」用例批次 {batch_no}/{total_batches}")
 
     session.commit()
 

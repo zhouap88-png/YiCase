@@ -12,6 +12,7 @@ from app.models.test_case import TestCase, TestCaseExecution
 from app.models.llm_provider import LLMProvider
 from app.models.llm_model import LLMModel
 from app.models.task_config import TaskConfig
+from app.models.job import Job
 
 __all__ = [
     "User",
@@ -25,4 +26,5 @@ __all__ = [
     "LLMProvider",
     "LLMModel",
     "TaskConfig",
+    "Job",
 ]

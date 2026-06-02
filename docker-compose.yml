@@ -54,6 +54,25 @@ services:
     networks:
       - testflow
 
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: testflow-worker
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    volumes:
+      - ./backend/uploads:/app/uploads
+    env_file:
+      - ./.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - testflow
+
   frontend:
     build:
       context: ./frontend

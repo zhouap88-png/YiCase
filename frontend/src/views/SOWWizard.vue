@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import * as projectsApi from '@/api/projects'
 import * as sowApi from '@/api/sow'
+import * as jobsApi from '@/api/jobs'
 import { setHeaderCrumbs } from '@/composables/appHeader'
 
 const router = useRouter()
@@ -54,6 +55,10 @@ const selectedModules = ref<Set<number>>(new Set())
 const genLog = ref<string[]>([])
 const genDone = ref(false)
 const genCaseTotal = ref(0)
+const genProgress = ref<{ current: number; total: number }>({ current: 0, total: 0 })
+const genMsg = ref('')
+const genJobId = ref<number | null>(null)
+let pollTimer: ReturnType<typeof setInterval> | null = null
 
 function pickFile() {
   fileInput.value?.click()
@@ -120,33 +125,64 @@ async function confirmAnalysis() {
   }
 }
 
-// Step 3 → 4:按模块生成测试点 + 用例
+// Step 3 → 4:入队后台生成 Job,轮询进度(服务端执行,刷新/关页不影响)
 async function startGeneration() {
+  if (!project.value) return
   errorMsg.value = ''
   step.value = 4
   busy.value = true
   genLog.value = []
   genDone.value = false
   genCaseTotal.value = 0
+  genProgress.value = { current: 0, total: 0 }
+  genMsg.value = ''
   const targets = confirmed.value.filter((c) => selectedModules.value.has(c.module_id))
   try {
-    for (const m of targets) {
-      genLog.value.push(`▶ 「${m.name}」生成测试点…`)
-      const tp = await sowApi.generateTestPoints(m.module_id)
-      genLog.value.push(`  ✓ 测试点 ${tp.test_points_created ?? 0} 个`)
-      genLog.value.push(`▶ 「${m.name}」设计测试用例…`)
-      const tc = await sowApi.generateTestCases(m.module_id)
-      genLog.value.push(`  ✓ 测试用例 ${tc.test_cases_created ?? 0} 个`)
-      genCaseTotal.value += tc.test_cases_created ?? 0
-    }
-    genLog.value.push(`完成 · 共生成 ${genCaseTotal.value} 个测试用例`)
-    genDone.value = true
+    const job = await jobsApi.startSowGeneration(
+      project.value.id,
+      targets.map((t) => t.module_id),
+    )
+    genJobId.value = job.id
+    genLog.value = job.logs
+    pollTimer = setInterval(pollJob, 1500)
   } catch (e: any) {
-    genLog.value.push(`✗ 生成出错:${e?.response?.data?.detail || e?.message || '未知错误'}`)
-  } finally {
+    genLog.value.push(`✗ 启动失败:${e?.response?.data?.detail || e?.message || '未知错误'}`)
     busy.value = false
   }
 }
+
+function stopPolling() {
+  if (pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+}
+
+async function pollJob() {
+  if (genJobId.value == null) return
+  try {
+    const job = await jobsApi.getJob(genJobId.value)
+    genLog.value = job.logs
+    genProgress.value = { current: job.progress_current, total: job.progress_total }
+    genMsg.value = job.progress_message || ''
+    if (job.status === 'succeeded') {
+      stopPolling()
+      genCaseTotal.value = Number(job.result?.test_cases_created ?? 0)
+      genDone.value = true
+      busy.value = false
+    } else if (job.status === 'failed' || job.status === 'canceled') {
+      stopPolling()
+      if (job.error && !job.logs.some((l) => l.startsWith('✗'))) {
+        genLog.value = [...job.logs, `✗ ${job.error}`]
+      }
+      busy.value = false
+    }
+  } catch {
+    /* 单次轮询失败不致命,下个间隔重试;持续 401 由拦截器处理 */
+  }
+}
+
+onBeforeUnmount(stopPolling)
 
 function goWorkbench() {
   if (project.value) router.push(`/projects/${project.value.id}/cases`)
@@ -368,7 +404,10 @@ function toggleSet<T>(set: Set<T>, v: T) {
             {{ line }}
           </div>
           <div v-if="busy" class="flex items-center gap-2 text-primary">
-            <span class="material-symbols-outlined text-[16px] animate-spin">progress_activity</span> 处理中…
+            <span class="material-symbols-outlined text-[16px] animate-spin">progress_activity</span>
+            处理中…
+            <span v-if="genProgress.total" class="text-on-surface-variant">{{ genProgress.current }}/{{ genProgress.total }}</span>
+            <span v-if="genMsg" class="text-on-surface-variant">· {{ genMsg }}</span>
           </div>
         </div>
       </div>
