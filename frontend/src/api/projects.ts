@@ -36,3 +36,12 @@ export async function createProject(payload: { name: string; description?: strin
   const { data } = await apiClient.post<Project>('/projects', payload)
   return data
 }
+
+export async function updateProject(id: number, payload: { name?: string; description?: string }): Promise<Project> {
+  const { data } = await apiClient.put<Project>(`/projects/${id}`, payload)
+  return data
+}
+
+export async function deleteProject(id: number): Promise<void> {
+  await apiClient.delete(`/projects/${id}`)
+}

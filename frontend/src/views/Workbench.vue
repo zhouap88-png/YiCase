@@ -43,6 +43,100 @@ const executions = ref<executionsApi.Execution[]>([])
 const detailLoading = ref(false)
 const recording = ref(false)
 
+// 设置编辑
+const editingSettings = ref(false)
+const editName = ref('')
+const editDesc = ref('')
+const savingSettings = ref(false)
+
+function startEditSettings() {
+  editName.value = project.value?.name || ''
+  editDesc.value = project.value?.description || ''
+  editingSettings.value = true
+}
+
+async function saveSettings() {
+  if (!editName.value.trim()) return
+  savingSettings.value = true
+  try {
+    const updated = await projectsApi.updateProject(pid.value, {
+      name: editName.value.trim(),
+      description: editDesc.value.trim() || undefined,
+    })
+    project.value = updated
+    editingSettings.value = false
+    setHeaderCrumbs([{ label: '工作台', to: '/' }, { label: updated.name }])
+  } finally {
+    savingSettings.value = false
+  }
+}
+
+// 全选/取消全选
+const allFilteredSelected = computed(
+  () => filteredCases.value.length > 0 && filteredCases.value.every((tc) => selectedIds.value.has(tc.id)),
+)
+function toggleSelectAll() {
+  if (allFilteredSelected.value) {
+    selectedIds.value = new Set()
+  } else {
+    selectedIds.value = new Set(filteredCases.value.map((tc) => tc.id))
+  }
+}
+
+// 批量操作
+async function batchExecute() {
+  const ids = Array.from(selectedIds.value)
+  if (!ids.length) return
+  for (const id of ids) {
+    try {
+      await executionsApi.recordExecution(id, { result: 'passed' })
+    } catch { /* skip individual failures */ }
+  }
+  // 同步列表
+  for (const tc of testCases.value) {
+    if (selectedIds.value.has(tc.id)) {
+      tc.latest_execution_result = 'passed'
+      tc.latest_executed_at = new Date().toISOString()
+    }
+  }
+  summary.value = await projectsApi.getProjectSummary(pid.value)
+  selectedIds.value = new Set()
+}
+
+function batchExport() {
+  const rows = filteredCases.value.filter((tc) => selectedIds.value.has(tc.id))
+  if (!rows.length) return
+  const header = ['ID', 'Code', 'Module', 'Title', 'Priority', 'Status', 'Result']
+  const csv = [
+    header.join(','),
+    ...rows.map((r) =>
+      [r.id, r.code, r.module_name, `"${r.title.replace(/"/g, '""')}"`, r.priority, r.status, r.latest_execution_result || ''].join(','),
+    ),
+  ].join('\n')
+  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `test-cases-${project.value?.name || 'export'}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+  selectedIds.value = new Set()
+}
+
+async function batchDelete() {
+  const ids = Array.from(selectedIds.value)
+  if (!ids.length) return
+  if (!confirm(`确定删除选中的 ${ids.length} 条用例？此操作不可撤销。`)) return
+  for (const id of ids) {
+    try {
+      await testCasesApi.deleteTestCase(id)
+    } catch { /* skip individual failures */ }
+  }
+  testCases.value = testCases.value.filter((tc) => !selectedIds.value.has(tc.id))
+  summary.value = await projectsApi.getProjectSummary(pid.value)
+  selectedIds.value = new Set()
+}
+
 const modules = computed(() => {
   const map = new Map<number, string>()
   testCases.value.forEach((tc) => map.set(tc.module_id, tc.module_name))
@@ -267,7 +361,7 @@ function relTime(iso: string): string {
           <table class="w-full text-left border-collapse table-fixed">
             <thead>
               <tr class="font-label-caps text-label-caps text-outline uppercase">
-                <th class="px-6 py-4 w-12"><input type="checkbox" class="rounded border-slate-300" /></th>
+                <th class="px-6 py-4 w-12"><input type="checkbox" class="rounded border-slate-300" :checked="allFilteredSelected" @change="toggleSelectAll" /></th>
                 <th class="px-4 py-4 w-24">ID</th>
                 <th class="px-4 py-4 w-28">Module</th>
                 <th class="px-4 py-4">Title</th>
@@ -324,13 +418,13 @@ function relTime(iso: string): string {
           >
             <span class="font-body-sm text-outline">已选 <span class="text-primary font-bold">{{ selectedIds.size }}</span> 条</span>
             <span class="h-4 w-px bg-slate-200"></span>
-            <button class="flex items-center gap-1.5 text-body-sm text-ink hover:text-primary transition-colors">
+            <button class="flex items-center gap-1.5 text-body-sm text-ink hover:text-primary transition-colors" @click="batchExecute">
               <span class="material-symbols-outlined text-[20px]">play_arrow</span> 执行
             </button>
-            <button class="flex items-center gap-1.5 text-body-sm text-ink hover:text-primary transition-colors">
+            <button class="flex items-center gap-1.5 text-body-sm text-ink hover:text-primary transition-colors" @click="batchExport">
               <span class="material-symbols-outlined text-[20px]">download</span> 导出
             </button>
-            <button class="flex items-center gap-1.5 text-body-sm text-error hover:opacity-80 transition-colors">
+            <button class="flex items-center gap-1.5 text-body-sm text-error hover:opacity-80 transition-colors" @click="batchDelete">
               <span class="material-symbols-outlined text-[20px]">delete</span> 删除
             </button>
           </div>
@@ -396,13 +490,20 @@ function relTime(iso: string): string {
             </div>
           </template>
 
-          <!-- Settings / 设置(只读项目信息) -->
+          <!-- Settings / 设置 -->
           <template v-else>
             <h2 class="font-headline-md text-headline-md text-ink">设置</h2>
             <div class="border border-border-subtle bg-white shadow-sm p-inset-card max-w-2xl space-y-5">
               <div>
                 <p class="font-label-caps text-label-caps text-outline uppercase tracking-wider mb-1">项目名称</p>
-                <p class="text-body-md text-ink">{{ project?.name || '—' }}</p>
+                <template v-if="editingSettings">
+                  <input
+                    v-model="editName"
+                    class="w-full border border-border-subtle rounded-lg px-3 py-2 text-body-md text-ink focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/30"
+                    placeholder="项目名称"
+                  />
+                </template>
+                <p v-else class="text-body-md text-ink">{{ project?.name || '—' }}</p>
               </div>
               <div>
                 <p class="font-label-caps text-label-caps text-outline uppercase tracking-wider mb-1">项目 ID</p>
@@ -410,9 +511,43 @@ function relTime(iso: string): string {
               </div>
               <div>
                 <p class="font-label-caps text-label-caps text-outline uppercase tracking-wider mb-1">描述</p>
-                <p class="text-body-sm text-on-surface-variant">{{ project?.description || '无描述' }}</p>
+                <template v-if="editingSettings">
+                  <textarea
+                    v-model="editDesc"
+                    rows="3"
+                    class="w-full border border-border-subtle rounded-lg px-3 py-2 text-body-sm text-ink focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/30 resize-none"
+                    placeholder="项目描述（可选）"
+                  ></textarea>
+                </template>
+                <p v-else class="text-body-sm text-on-surface-variant">{{ project?.description || '无描述' }}</p>
               </div>
-              <p class="text-label-mono font-mono text-gray-neutral pt-3 border-t border-border-subtle">编辑功能即将上线</p>
+              <div class="flex items-center gap-3 pt-3 border-t border-border-subtle">
+                <template v-if="editingSettings">
+                  <button
+                    class="px-4 py-2 bg-primary text-on-primary font-label-caps text-label-caps rounded-lg hover:shadow-md transition disabled:opacity-50"
+                    :disabled="savingSettings || !editName.trim()"
+                    @click="saveSettings"
+                  >
+                    {{ savingSettings ? '保存中…' : '保存' }}
+                  </button>
+                  <button
+                    class="px-4 py-2 border border-border-subtle text-ink font-label-caps text-label-caps rounded-lg hover:bg-slate-50 transition"
+                    :disabled="savingSettings"
+                    @click="editingSettings = false"
+                  >
+                    取消
+                  </button>
+                </template>
+                <template v-else>
+                  <button
+                    class="px-4 py-2 border border-border-subtle text-ink font-label-caps text-label-caps rounded-lg hover:bg-slate-50 transition"
+                    @click="startEditSettings"
+                  >
+                    编辑
+                  </button>
+                  <span class="text-label-mono font-mono text-gray-neutral">点击编辑项目信息</span>
+                </template>
+              </div>
             </div>
           </template>
         </div>
