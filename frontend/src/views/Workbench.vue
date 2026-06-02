@@ -4,6 +4,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import * as projectsApi from '@/api/projects'
 import * as testCasesApi from '@/api/testCases'
 import * as executionsApi from '@/api/executions'
+import * as autoApi from '@/api/interfaceAutomation'
 import { setHeaderCrumbs } from '@/composables/appHeader'
 
 const props = defineProps<{ projectId: string }>()
@@ -22,17 +23,19 @@ const filterExecutionResults = ref<Set<string>>(new Set())
 const selectedIds = ref<Set<number>>(new Set())
 
 // 子导航 tab(客户端切换,不走路由)
-type TabKey = 'overview' | 'cases' | 'documents' | 'settings'
+type TabKey = 'overview' | 'cases' | 'documents' | 'automation' | 'settings'
 const TABS: { key: TabKey; label: string }[] = [
   { key: 'overview', label: 'Overview / 概览' },
   { key: 'cases', label: 'Cases / 测试用例' },
   { key: 'documents', label: 'Documents / 文档' },
+  { key: 'automation', label: '接口自动化' },
   { key: 'settings', label: 'Settings / 设置' },
 ]
 const activeTab = ref<TabKey>('cases')
 function switchTab(k: TabKey) {
   activeTab.value = k
   drawerOpen.value = false
+  if (k === 'automation') loadAutomation()
 }
 
 // 抽屉 + 详情
@@ -136,6 +139,68 @@ async function batchDelete() {
   summary.value = await projectsApi.getProjectSummary(pid.value)
   selectedIds.value = new Set()
 }
+
+// ── 接口自动化 ──
+const specs = ref<autoApi.InterfaceSpec[]>([])
+const endpoints = ref<autoApi.ApiEndpointListItem[]>([])
+const uploadingSwagger = ref(false)
+const swaggerFilterSpec = ref<number | null>(null)
+const swaggerFilterMethod = ref<string | null>(null)
+const selectedSpecDetail = ref<autoApi.InterfaceSpec | null>(null)
+
+async function loadAutomation() {
+  if (!pid.value) return
+  const [s, ep] = await Promise.all([
+    autoApi.listSpecs(pid.value),
+    autoApi.listEndpoints(pid.value, {
+      spec_id: swaggerFilterSpec.value ?? undefined,
+      method: swaggerFilterMethod.value ?? undefined,
+    }),
+  ])
+  specs.value = s
+  endpoints.value = ep
+}
+
+async function onSwaggerUpload(e: Event) {
+  const file = (e.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  uploadingSwagger.value = true
+  try {
+    const resp = await autoApi.uploadSwagger(pid.value, file)
+    specs.value = [resp.spec, ...specs.value]
+    endpoints.value = [
+      ...resp.endpoints.map((ep) => ({
+        id: ep.id, spec_id: ep.spec_id, method: ep.method,
+        path: ep.path, summary: ep.summary, tags: ep.tags,
+      })),
+      ...endpoints.value,
+    ]
+    selectedSpecDetail.value = resp.spec
+  } catch (err: any) {
+    alert(err?.response?.data?.detail || '上传失败')
+  } finally {
+    uploadingSwagger.value = false
+    // reset input
+    ;(e.target as HTMLInputElement).value = ''
+  }
+}
+
+async function onDeleteSpec(specId: number) {
+  if (!confirm('确定删除此接口规范及其所有端点？')) return
+  await autoApi.deleteSpec(specId)
+  specs.value = specs.value.filter((s) => s.id !== specId)
+  endpoints.value = endpoints.value.filter((ep) => ep.spec_id !== specId)
+  if (selectedSpecDetail.value?.id === specId) selectedSpecDetail.value = null
+}
+
+function methodColor(m: string): string {
+  return { GET: 'text-success', POST: 'text-primary', PUT: 'text-secondary-container', DELETE: 'text-error', PATCH: 'text-outline' }[m.toUpperCase()] || 'text-outline'
+}
+
+// watch 过滤条件变化自动刷新端点
+watch([swaggerFilterSpec, swaggerFilterMethod], () => {
+  if (activeTab.value === 'automation') loadAutomation()
+})
 
 const modules = computed(() => {
   const map = new Map<number, string>()
@@ -487,6 +552,98 @@ function relTime(iso: string): string {
               <RouterLink to="/sow/upload" class="mt-4 inline-flex items-center gap-2 bg-primary text-on-primary px-4 py-2 font-label-caps text-label-caps hover:shadow-lg transition active:scale-95">
                 <span class="material-symbols-outlined text-[18px]">upload</span> 上传新 SOW
               </RouterLink>
+            </div>
+          </template>
+
+          <!-- 接口自动化 -->
+          <template v-else-if="activeTab === 'automation'">
+            <div class="flex items-center justify-between">
+              <h2 class="font-headline-md text-headline-md text-ink">接口自动化</h2>
+              <label
+                class="inline-flex items-center gap-2 bg-primary text-on-primary px-4 py-2 font-label-caps text-label-caps rounded-lg hover:shadow-lg transition cursor-pointer active:scale-95"
+                :class="uploadingSwagger ? 'opacity-60 pointer-events-none' : ''"
+              >
+                <span class="material-symbols-outlined text-[18px]">upload_file</span>
+                {{ uploadingSwagger ? '解析中…' : '上传 Swagger' }}
+                <input type="file" accept=".json,.yaml,.yml" class="hidden" @change="onSwaggerUpload" />
+              </label>
+            </div>
+
+            <!-- 已上传的 spec 列表 -->
+            <div v-if="specs.length" class="space-y-3">
+              <h3 class="font-label-caps text-label-caps text-outline uppercase tracking-wider">已导入的接口规范</h3>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  v-for="s in specs"
+                  :key="s.id"
+                  class="flex items-center gap-2 px-3 py-2 border rounded-lg text-body-sm transition-all"
+                  :class="selectedSpecDetail?.id === s.id ? 'border-primary bg-blue-50 text-primary' : 'border-border-subtle bg-white hover:border-primary'"
+                  @click="selectedSpecDetail = selectedSpecDetail?.id === s.id ? null : s"
+                >
+                  <span class="material-symbols-outlined text-[16px]">description</span>
+                  <span class="truncate max-w-[200px]">{{ s.title || s.filename }}</span>
+                  <span class="text-label-mono font-mono text-outline">{{ s.spec_version }}</span>
+                  <span
+                    class="material-symbols-outlined text-[14px] text-error hover:opacity-80 ml-1"
+                    @click.stop="onDeleteSpec(s.id)"
+                  >close</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 过滤条 -->
+            <div v-if="endpoints.length || specs.length" class="flex items-center gap-4 flex-wrap">
+              <select
+                v-model="swaggerFilterSpec"
+                class="border border-border-subtle rounded-lg px-3 py-2 text-body-sm bg-white focus:outline-none focus:border-primary"
+              >
+                <option :value="null">全部规范</option>
+                <option v-for="s in specs" :key="s.id" :value="s.id">{{ s.title || s.filename }}</option>
+              </select>
+              <select
+                v-model="swaggerFilterMethod"
+                class="border border-border-subtle rounded-lg px-3 py-2 text-body-sm bg-white focus:outline-none focus:border-primary"
+              >
+                <option :value="null">全部方法</option>
+                <option v-for="m in ['GET', 'POST', 'PUT', 'DELETE', 'PATCH']" :key="m" :value="m">{{ m }}</option>
+              </select>
+              <span class="text-body-sm text-outline">{{ endpoints.length }} 个端点</span>
+            </div>
+
+            <!-- 端点表格 -->
+            <div v-if="endpoints.length" class="border border-border-subtle bg-white rounded-lg overflow-hidden">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="font-label-caps text-label-caps text-outline uppercase bg-slate-50 border-b border-border-subtle">
+                    <th class="px-4 py-3 w-20">方法</th>
+                    <th class="px-4 py-3">路径</th>
+                    <th class="px-4 py-3 w-64">摘要</th>
+                    <th class="px-4 py-3 w-40">标签</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                  <tr v-for="ep in endpoints" :key="ep.id" class="hover:bg-slate-50 transition-colors">
+                    <td class="px-4 py-3 w-20">
+                      <span class="font-mono text-label-mono font-bold" :class="methodColor(ep.method)">{{ ep.method }}</span>
+                    </td>
+                    <td class="px-4 py-3 font-mono text-label-mono text-ink">{{ ep.path }}</td>
+                    <td class="px-4 py-3 w-64 text-body-sm text-on-surface-variant truncate">{{ ep.summary || '—' }}</td>
+                    <td class="px-4 py-3 w-40">
+                      <span v-if="ep.tags?.length" class="flex flex-wrap gap-1">
+                        <span v-for="t in ep.tags" :key="t" class="px-1.5 py-0.5 bg-slate-100 text-outline text-[10px] rounded font-mono">{{ t }}</span>
+                      </span>
+                      <span v-else class="text-outline text-body-sm">—</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- 空状态 -->
+            <div v-if="!specs.length && !uploadingSwagger" class="border-2 border-dashed border-border-subtle bg-white p-stack-xl flex flex-col items-center justify-center text-center text-outline">
+              <span class="material-symbols-outlined text-4xl mb-3">api</span>
+              <p class="text-body-sm mb-1">上传 Swagger / OpenAPI 文件，自动解析接口端点</p>
+              <p class="text-label-mono font-mono text-gray-neutral">支持 .json / .yaml 格式</p>
             </div>
           </template>
 

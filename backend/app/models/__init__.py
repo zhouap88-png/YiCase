@@ -13,6 +13,7 @@ from app.models.llm_provider import LLMProvider
 from app.models.llm_model import LLMModel
 from app.models.task_config import TaskConfig
 from app.models.job import Job
+from app.models.interface_spec import InterfaceSpec, ApiEndpoint
 
 __all__ = [
     "User",
@@ -27,4 +28,6 @@ __all__ = [
     "LLMModel",
     "TaskConfig",
     "Job",
+    "InterfaceSpec",
+    "ApiEndpoint",
 ]
