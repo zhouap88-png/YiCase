@@ -1443,7 +1443,7 @@ components:
           type: string
         spec_version:
           type: string
-          description: "2.0" 或 "3.0.x"
+          description: '2.0 或 3.0.x'
         title:
           type: string
         base_url:
