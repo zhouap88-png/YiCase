@@ -321,15 +321,13 @@ function toggleSet<T>(set: Set<T>, v: T) {
             <div
               v-for="(ch, i) in chapters"
               :key="i"
-              class="flex items-center justify-between p-2 rounded-lg cursor-pointer transition"
+              class="flex items-center gap-2 p-2 rounded-lg cursor-pointer transition"
               :class="activeChapterIdx === i ? 'bg-primary/5 border-l-2 border-primary' : 'hover:bg-surface-container'"
               @click="activeChapterIdx = i"
             >
-              <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0" @click.stop>
-                <input type="checkbox" :checked="selectedChapters.has(i)" class="rounded border-slate-300" @change="toggleSet(selectedChapters, i)" />
-                <span class="material-symbols-outlined text-sm text-outline">folder</span>
-                <span class="text-body-sm truncate" :class="activeChapterIdx === i ? 'font-medium text-primary' : ''">{{ ch.name }}</span>
-              </label>
+              <input type="checkbox" :checked="selectedChapters.has(i)" class="rounded border-slate-300 shrink-0" @click.stop @change="toggleSet(selectedChapters, i)" />
+              <span class="material-symbols-outlined text-sm text-outline shrink-0">folder</span>
+              <span class="text-body-sm truncate flex-1 min-w-0" :class="activeChapterIdx === i ? 'font-medium text-primary' : ''">{{ ch.name }}</span>
               <span class="px-2 py-0.5 bg-secondary-container text-white text-[10px] rounded uppercase font-bold shrink-0">{{ ch.points.length }} 需求</span>
             </div>
           </div>
