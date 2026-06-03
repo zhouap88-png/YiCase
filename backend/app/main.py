@@ -1,22 +1,25 @@
 """TestFlow 后端入口。
 
-Week 1 阶段:启动时直接 SQLModel.metadata.create_all 建表,简化开发。
-后续 schema 演化稳定后接入 alembic 做正经迁移。
+启动时运行 alembic upgrade head 做数据库迁移(替代旧的 create_all)。
+Alembic 保证:新安装→建全部表;升级→只 ALTER 变化的列;重复执行→幂等。
 """
+import subprocess
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from sqlmodel import SQLModel
 
 from app.api import api_router
-from app.database import engine
-import app.models  # noqa: F401 - 触发所有 table 类注册到 SQLModel.metadata
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """启动时建表。"""
-    SQLModel.metadata.create_all(engine)
+    """启动时执行数据库迁移。"""
+    subprocess.run(
+        ["python", "-m", "alembic", "upgrade", "head"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
     yield
 
 
