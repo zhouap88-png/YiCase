@@ -115,6 +115,98 @@ docker compose exec backend python seed_demo.py   # 可选:灌入演示数据
 
 ---
 
+## 私有化部署
+
+### 环境变量
+
+在项目根目录创建 `.env` 文件:
+
+```bash
+# 数据库
+POSTGRES_PASSWORD=your-secure-password
+DATABASE_URL=postgresql+psycopg2://testflow:your-secure-password@postgres:5432/testflow
+
+# Redis
+REDIS_URL=redis://redis:6379/0
+
+# 应用密钥(用于 JWT 签名,务必更换)
+SECRET_KEY=your-random-secret-key
+
+# LLM 接入(通过 one-api / 直连均可,OpenAI 兼容协议)
+OPENAI_API_KEY=sk-your-api-key
+OPENAI_BASE_URL=http://your-llm-gateway:port/v1
+DEFAULT_MODEL=your-model-name
+```
+
+### 部署步骤
+
+```bash
+# 1. 克隆代码
+git clone <repo-url> && cd testflow
+
+# 2. 配置环境变量
+cp .env.example .env   # 或手动创建
+vim .env
+
+# 3. 启动
+docker compose up -d --build
+
+# 4. 检查健康
+curl http://localhost:9087/health   # → {"status":"ok"}
+
+# 5. (可选)灌入演示数据
+docker compose exec backend python seed_demo.py
+```
+
+### 升级
+
+```bash
+git pull
+docker compose build backend frontend worker
+docker compose up -d backend frontend worker
+# 数据库迁移由后端启动时自动执行(alembic upgrade head)
+```
+
+### 反向代理(生产环境)
+
+Nginx 配置示例:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name testflow.example.com;
+
+    ssl_certificate     /path/to/cert.pem;
+    ssl_certificate_key /path/to/key.pem;
+
+    location / {
+        proxy_pass http://localhost:4280;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    location /api/ {
+        proxy_pass http://localhost:9087/api/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_read_timeout 600s;  # AI 生成可能耗时
+    }
+}
+```
+
+### 常见问题
+
+| 问题 | 解决 |
+|---|---|
+| AI 生成全部失败 | 检查 `OPENAI_BASE_URL` 和 `OPENAI_API_KEY` 是否正确;测试:登录后在 AI 设置页点「测试配置」 |
+| 升级后报列不存在 | 确认后端启动日志里有 `alembic upgrade head` 输出;如有问题,手动执行 `docker compose exec backend python -m alembic upgrade head` |
+| 文件上传失败 | 检查 `backend/uploads/` 目录权限;Docker volume 挂载正确 |
+| 前端 502 | 后端容器重建后 nginx 缓存了旧 IP:`docker compose restart frontend` |
+
+---
+
 ## 协议
+
+Apache 2.0
 
 Apache 2.0
