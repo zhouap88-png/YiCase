@@ -11,11 +11,16 @@ from collections.abc import Callable
 
 from sqlmodel import Session, select
 
+from app.models.automation_scenario import AutomationScenario
+from app.models.endpoint_match import EndpointMatch
+from app.models.interface_spec import ApiEndpoint
 from app.models.job import Job
 from app.models.module import Module
 from app.models.requirement import RequirementPoint
 from app.models.test_point import TestPoint
-from app.services import generation_service
+from app.services import generation_service, scenario_generator
+from app.services.generation_service import _call_with_retry, TRANSIENT_ERRORS
+from app.services.scenario_generator import _all_body_fields
 
 # job.type -> handler
 HANDLERS: dict[str, Callable[[Job, Session, Callable], dict]] = {}
@@ -109,3 +114,110 @@ def run_sow_generation(job: Job, ws: Session, report: Callable) -> dict:
         "modules": len(module_ids),
         "errors": total_errors,
     }
+
+
+@handler("scenario_generation")
+def run_scenario_generation(job: Job, ws: Session, report: Callable) -> dict:
+    """生成场景清单 IR:契约层(纯程序)+ 业务层(AI)。"""
+    from app.services.llm_client import generate_business_scenarios
+    from app.services import ai_config_service
+
+    payload = job.payload or {}
+    project_id: int = payload.get("project_id", 0)
+
+    report(current=0, total=2, message="开始生成场景")
+
+    # 1. 契约层(纯程序)
+    report(log="▶ 契约层场景生成(纯程序)…")
+    contract_scenarios = scenario_generator.generate_contract_scenarios(project_id, ws)
+    report(current=1, log=f"  ✓ 契约层场景 {len(contract_scenarios)} 个")
+
+    # 2. 业务层(AI)
+    report(log="▶ 业务层场景生成(AI)…")
+    business_count = 0
+    errors = 0
+
+    # 取有匹配的端点,逐个生成业务场景
+    matched_ep_ids = {
+        m.endpoint_id for m in ws.exec(
+            select(EndpointMatch).where(EndpointMatch.project_id == project_id)
+        )
+    }
+    cfg = ai_config_service.resolve_task("test_case_design", ws)  # 复用现有任务配置
+
+    for ep_id in matched_ep_ids:
+        ep = ws.get(ApiEndpoint, ep_id)
+        if not ep:
+            continue
+
+        # 取关联的需求点
+        match = ws.exec(
+            select(EndpointMatch).where(EndpointMatch.endpoint_id == ep_id)
+        ).first()
+        rp = ws.get(RequirementPoint, match.requirement_point_id) if match else None
+
+        # 取该需求点下已有的测试点(作为种子)
+        tp_seeds = []
+        if rp:
+            tps = ws.exec(
+                select(TestPoint).where(TestPoint.requirement_point_id == rp.id)
+            ).all()
+            tp_seeds = [{"content": tp.title, "design_method": tp.design_method} for tp in tps[:5]]
+
+        endpoint_info = {
+            "method": ep.method,
+            "path": ep.path,
+            "summary": ep.summary or "",
+            "description": ep.description or "",
+            "body_fields": _all_body_fields(ep),
+            "response_codes": list((ep.responses or {}).keys()),
+        }
+
+        try:
+            result = _call_with_retry(
+                generate_business_scenarios,
+                endpoint_info,
+                requirement_content=rp.content if rp else "",
+                test_points=tp_seeds,
+                model=cfg.model_name,
+                base_url=cfg.base_url,
+                api_key=cfg.api_key,
+                system_prompt=cfg.system_prompt,
+            )
+            for draft in result.scenarios:
+                scenario = AutomationScenario(
+                    project_id=project_id,
+                    endpoint_id=ep.id,
+                    requirement_point_id=match.requirement_point_id if match else None,
+                    scenario_type="business",
+                    name=draft.name,
+                    description=draft.description,
+                    priority=draft.priority,
+                    input=draft.input,
+                    assertions=[a.model_dump() for a in draft.assertions],
+                    source="ai",
+                )
+                ws.add(scenario)
+                business_count += 1
+            ws.commit()
+        except TRANSIENT_ERRORS:
+            errors += 1
+            continue
+
+    report(current=2, log=f"  ✓ 业务层场景 {business_count} 个")
+
+    summary = f"完成 · 契约层 {len(contract_scenarios)} 个 + 业务层 {business_count} 个场景"
+    if errors:
+        summary += f";{errors} 个端点的业务场景生成失败"
+    report(log=summary)
+    return {
+        "contract_scenarios": len(contract_scenarios),
+        "business_scenarios": business_count,
+        "errors": errors,
+    }
+
+
+def _all_body_fields(ep) -> list[str]:
+    rb = ep.request_body or {}
+    schema = rb.get("schema") or {}
+    return schema.get("properties") or []

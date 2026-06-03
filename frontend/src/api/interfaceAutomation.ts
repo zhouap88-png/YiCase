@@ -123,3 +123,47 @@ export async function createMatch(
 export async function deleteMatch(matchId: number): Promise<void> {
   await apiClient.delete(`/endpoint-matches/${matchId}`)
 }
+
+// === M3: 场景清单 IR ===
+
+export interface ScenarioAssertion {
+  type: string
+  field?: string
+  operator?: string
+  expected?: string | number | boolean | null
+}
+
+export interface ScenarioPublic {
+  id: number
+  project_id: number
+  endpoint_id: number
+  requirement_point_id: number | null
+  scenario_type: 'contract' | 'business'
+  name: string
+  description: string | null
+  priority: string
+  input: Record<string, unknown>
+  assertions: ScenarioAssertion[]
+  source: 'program' | 'ai'
+  created_at: string
+}
+
+export async function generateScenarios(projectId: number): Promise<import('./jobs').Job> {
+  const { data } = await apiClient.post(`/projects/${projectId}/scenarios/generate`)
+  return data
+}
+
+export async function listScenarios(
+  projectId: number,
+  params?: { scenario_type?: string; endpoint_id?: number },
+): Promise<ScenarioPublic[]> {
+  const { data } = await apiClient.get<ScenarioPublic[]>(
+    `/projects/${projectId}/scenarios`,
+    { params },
+  )
+  return data
+}
+
+export async function deleteScenario(scenarioId: number): Promise<void> {
+  await apiClient.delete(`/scenarios/${scenarioId}`)
+}

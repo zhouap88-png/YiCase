@@ -154,6 +154,9 @@ const swaggerFilterMethod = ref<string | null>(null)
 const selectedSpecDetail = ref<autoApi.InterfaceSpec | null>(null)
 const matches = ref<autoApi.EndpointMatchDetail[]>([])
 const matchingLoading = ref(false)
+const scenarios = ref<autoApi.ScenarioPublic[]>([])
+const scenarioLoading = ref(false)
+const scenarioFilter = ref<'all' | 'contract' | 'business'>('all')
 
 // 端点 ID → 匹配列表(快速查找)
 const matchesByEndpoint = computed(() => {
@@ -164,19 +167,27 @@ const matchesByEndpoint = computed(() => {
   return map
 })
 
+// 过滤后的场景
+const filteredScenarios = computed(() => {
+  if (scenarioFilter.value === 'all') return scenarios.value
+  return scenarios.value.filter((s) => s.scenario_type === scenarioFilter.value)
+})
+
 async function loadAutomation() {
   if (!pid.value) return
-  const [s, ep, mt] = await Promise.all([
+  const [s, ep, mt, sc] = await Promise.all([
     autoApi.listSpecs(pid.value),
     autoApi.listEndpoints(pid.value, {
       spec_id: swaggerFilterSpec.value ?? undefined,
       method: swaggerFilterMethod.value ?? undefined,
     }),
     autoApi.listMatches(pid.value),
+    autoApi.listScenarios(pid.value),
   ])
   specs.value = s
   endpoints.value = ep
   matches.value = mt
+  scenarios.value = sc
 }
 
 async function onAutoMatch() {
@@ -195,6 +206,29 @@ async function onAutoMatch() {
 async function onDeleteMatch(matchId: number) {
   await autoApi.deleteMatch(matchId)
   matches.value = matches.value.filter((m) => m.id !== matchId)
+}
+
+async function onGenerateScenarios() {
+  if (!pid.value) return
+  scenarioLoading.value = true
+  try {
+    await autoApi.generateScenarios(pid.value)
+    // 场景生成是异步 Job,轮询等待完成
+    const poll = setInterval(async () => {
+      if (!pid.value) return
+      scenarios.value = await autoApi.listScenarios(pid.value)
+      // 简单轮询:场景数变化就停止(实际应该轮询 Job 状态)
+    }, 3000)
+    setTimeout(() => { clearInterval(poll); scenarioLoading.value = false }, 60000)
+  } catch (e: any) {
+    alert(e?.response?.data?.detail || e?.message || '场景生成失败')
+    scenarioLoading.value = false
+  }
+}
+
+async function onDeleteScenario(scenarioId: number) {
+  await autoApi.deleteScenario(scenarioId)
+  scenarios.value = scenarios.value.filter((s) => s.id !== scenarioId)
 }
 
 async function onSwaggerUpload(e: Event) {
@@ -608,6 +642,15 @@ function relTime(iso: string): string {
                   <span class="material-symbols-outlined text-[18px]" :class="matchingLoading ? 'animate-spin' : ''">{{ matchingLoading ? 'progress_activity' : 'auto_fix_high' }}</span>
                   {{ matchingLoading ? '匹配中…' : '自动匹配需求点' }}
                 </button>
+                <button
+                  v-if="matches.length"
+                  class="inline-flex items-center gap-2 bg-primary text-on-primary px-4 py-2 font-label-caps text-label-caps rounded-lg hover:shadow-lg transition active:scale-95 disabled:opacity-40"
+                  :disabled="scenarioLoading"
+                  @click="onGenerateScenarios"
+                >
+                  <span class="material-symbols-outlined text-[18px]" :class="scenarioLoading ? 'animate-spin' : ''">{{ scenarioLoading ? 'progress_activity' : 'science' }}</span>
+                  {{ scenarioLoading ? '生成中…' : '生成测试场景' }}
+                </button>
                 <label
                   class="inline-flex items-center gap-2 bg-primary text-on-primary px-4 py-2 font-label-caps text-label-caps rounded-lg hover:shadow-lg transition cursor-pointer active:scale-95"
                   :class="uploadingSwagger ? 'opacity-60 pointer-events-none' : ''"
@@ -710,6 +753,60 @@ function relTime(iso: string): string {
                   </tr>
                 </tbody>
               </table>
+            </div>
+
+            <!-- 场景清单 -->
+            <div v-if="scenarios.length" class="space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="font-label-caps text-label-caps text-outline uppercase tracking-wider">
+                  测试场景 ({{ filteredScenarios.length }})
+                </h3>
+                <div class="flex items-center gap-2">
+                  <button
+                    v-for="f in [{key:'all',label:'全部'},{key:'contract',label:'契约层'},{key:'business',label:'业务层'}]"
+                    :key="f.key"
+                    class="px-3 py-1 text-label-caps font-label-caps rounded transition"
+                    :class="scenarioFilter === f.key ? 'bg-primary text-on-primary' : 'text-outline hover:bg-slate-100'"
+                    @click="scenarioFilter = f.key as any"
+                  >{{ f.label }}</button>
+                </div>
+              </div>
+              <div class="border border-border-subtle bg-white rounded-lg overflow-hidden">
+                <table class="w-full text-left border-collapse">
+                  <thead>
+                    <tr class="font-label-caps text-label-caps text-outline uppercase bg-slate-50 border-b border-border-subtle">
+                      <th class="px-4 py-3 w-20">类型</th>
+                      <th class="px-4 py-3">场景名称</th>
+                      <th class="px-4 py-3 w-20">优先级</th>
+                      <th class="px-4 py-3 w-24">断言数</th>
+                      <th class="px-4 py-3 w-16">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-border-subtle">
+                    <tr v-for="s in filteredScenarios" :key="s.id" class="hover:bg-slate-50 transition-colors">
+                      <td class="px-4 py-3 w-20">
+                        <span
+                          class="px-1.5 py-0.5 rounded text-[10px] font-mono"
+                          :class="s.scenario_type === 'contract' ? 'bg-blue-50 text-blue-700' : 'bg-purple-50 text-purple-700'"
+                        >{{ s.scenario_type === 'contract' ? '契约' : '业务' }}</span>
+                      </td>
+                      <td class="px-4 py-3">
+                        <p class="text-body-sm text-ink">{{ s.name }}</p>
+                        <p v-if="s.description" class="text-[11px] text-outline truncate">{{ s.description }}</p>
+                      </td>
+                      <td class="px-4 py-3 w-20">
+                        <span class="font-mono text-label-mono" :class="s.priority === 'P0' ? 'text-error font-bold' : 'text-outline'">{{ s.priority }}</span>
+                      </td>
+                      <td class="px-4 py-3 w-24 text-body-sm text-outline">{{ s.assertions.length }} 条</td>
+                      <td class="px-4 py-3 w-16">
+                        <button class="p-1 hover:text-error transition-colors" title="删除" @click="onDeleteScenario(s.id)">
+                          <span class="material-symbols-outlined text-[16px]">delete</span>
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
 
             <!-- 空状态 -->

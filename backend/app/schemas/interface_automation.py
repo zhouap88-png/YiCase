@@ -79,3 +79,21 @@ class MatchCreate(SQLModel):
     """手动创建匹配。"""
     endpoint_id: int
     requirement_point_id: int
+
+
+# === M3: 场景清单 IR ===
+
+
+class ScenarioPublic(SQLModel):
+    id: int
+    project_id: int
+    endpoint_id: int
+    requirement_point_id: int | None
+    scenario_type: str  # contract / business
+    name: str
+    description: str | None
+    priority: str
+    input: dict
+    assertions: list[dict]
+    source: str  # program / ai
+    created_at: datetime

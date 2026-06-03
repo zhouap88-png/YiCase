@@ -1,4 +1,4 @@
-"""接口自动化 API: Swagger 上传 + 端点解析 + M2 匹配。"""
+"""接口自动化 API: Swagger 上传 + 端点解析 + M2 匹配 + M3 场景。"""
 import json
 
 import yaml
@@ -6,8 +6,10 @@ from fastapi import APIRouter, HTTPException, UploadFile, status
 from sqlmodel import Session, select
 
 from app.core.dependencies import CurrentUser, SessionDep
+from app.models.automation_scenario import AutomationScenario
 from app.models.endpoint_match import EndpointMatch
 from app.models.interface_spec import ApiEndpoint, InterfaceSpec
+from app.models.job import Job
 from app.models.project import Project
 from app.models.requirement import RequirementPoint
 from app.schemas.interface_automation import (
@@ -17,9 +19,11 @@ from app.schemas.interface_automation import (
     EndpointMatchPublic,
     InterfaceSpecPublic,
     MatchCreate,
+    ScenarioPublic,
     SwaggerUploadResponse,
 )
-from app.services import match_service
+from app.schemas.job import JobRead
+from app.services import job_queue, match_service, scenario_generator
 from app.services.swagger_parser import parse_spec
 
 router = APIRouter(tags=["interface-automation"])
@@ -345,4 +349,70 @@ def delete_match(
     if project is None or project.owner_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Match not found")
     session.delete(match)
+    session.commit()
+
+
+# === M3: 场景清单 IR ===
+
+
+@router.post(
+    "/projects/{project_id}/scenarios/generate",
+    response_model=JobRead,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="生成场景清单(契约层 + 业务层),入队后台 Job",
+)
+def generate_scenarios(
+    project_id: int,
+    session: SessionDep,
+    user: CurrentUser,
+) -> Job:
+    _verify_project(project_id, session, user.id)
+    return job_queue.enqueue(
+        session,
+        type="scenario_generation",
+        payload={"project_id": project_id},
+        owner_id=user.id,
+        project_id=project_id,
+    )
+
+
+@router.get(
+    "/projects/{project_id}/scenarios",
+    response_model=list[ScenarioPublic],
+    summary="获取项目场景列表(可按 type/endpoint_id 过滤)",
+)
+def list_scenarios(
+    project_id: int,
+    session: SessionDep,
+    user: CurrentUser,
+    scenario_type: str | None = None,
+    endpoint_id: int | None = None,
+) -> list[AutomationScenario]:
+    _verify_project(project_id, session, user.id)
+    stmt = select(AutomationScenario).where(AutomationScenario.project_id == project_id)
+    if scenario_type:
+        stmt = stmt.where(AutomationScenario.scenario_type == scenario_type)
+    if endpoint_id is not None:
+        stmt = stmt.where(AutomationScenario.endpoint_id == endpoint_id)
+    stmt = stmt.order_by(AutomationScenario.created_at.desc())
+    return list(session.exec(stmt))
+
+
+@router.delete(
+    "/scenarios/{scenario_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="删除场景",
+)
+def delete_scenario(
+    scenario_id: int,
+    session: SessionDep,
+    user: CurrentUser,
+) -> None:
+    scenario = session.get(AutomationScenario, scenario_id)
+    if scenario is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Scenario not found")
+    project = session.get(Project, scenario.project_id)
+    if project is None or project.owner_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Scenario not found")
+    session.delete(scenario)
     session.commit()

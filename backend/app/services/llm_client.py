@@ -77,6 +77,36 @@ class DesignTestCasesResponse(BaseModel):
     test_cases: list[TestCaseDraft]
 
 
+# === M3: 场景 IR ===
+
+
+class ScenarioAssertion(BaseModel):
+    type: str = Field(description="断言类型:status_code / field_value / field_exists / response_time")
+    field: str = ""
+    operator: str = ""
+    expected: str | int | float | bool | None = None
+
+
+class FlowStep(BaseModel):
+    step: int
+    endpoint: str = Field(description="端点路径,如 GET /users/{id}")
+    input: dict = Field(default_factory=dict, description="该步骤的输入参数")
+    assertions: list[ScenarioAssertion] = Field(default_factory=list)
+
+
+class ScenarioDraft(BaseModel):
+    name: str
+    description: str = ""
+    priority: str = Field(default="P1", description="P0/P1/P2")
+    input: dict = Field(default_factory=dict, description="输入:{path_params, query_params, headers, body}")
+    assertions: list[ScenarioAssertion] = Field(default_factory=list)
+    flow_steps: list[FlowStep] = Field(default_factory=list, description="跨接口流程步骤(非空=流程场景)")
+
+
+class GenerateScenariosResponse(BaseModel):
+    scenarios: list[ScenarioDraft]
+
+
 # === 客户端 ===
 
 
@@ -171,6 +201,42 @@ def design_test_cases(
                     TEST_CASE_DESIGN_USER,
                     test_points=json.dumps(test_points, ensure_ascii=False, indent=2),
                     requirement_content=requirement_content,
+                ),
+            },
+        ],
+    )
+
+
+def generate_business_scenarios(
+    endpoint_info: dict,
+    requirement_content: str = "",
+    test_points: list[dict] | None = None,
+    model: str | None = None,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    system_prompt: str | None = None,
+) -> GenerateScenariosResponse:
+    """M3 业务层:从需求点 + 端点信息生成业务断言和跨接口流程场景。"""
+    from app.prompts import SCENARIO_GENERATOR_SYSTEM, SCENARIO_USER
+
+    llm = _get_llm(base_url, api_key)
+    return llm.chat.completions.create(
+        model=_model(model),
+        response_model=GenerateScenariosResponse,
+        messages=[
+            {"role": "system", "content": system_prompt or SCENARIO_GENERATOR_SYSTEM},
+            {
+                "role": "user",
+                "content": render_prompt(
+                    SCENARIO_USER,
+                    method=endpoint_info.get("method", ""),
+                    path=endpoint_info.get("path", ""),
+                    summary=endpoint_info.get("summary", ""),
+                    description=endpoint_info.get("description", ""),
+                    request_body_fields=", ".join(endpoint_info.get("body_fields", [])),
+                    response_codes=", ".join(endpoint_info.get("response_codes", [])),
+                    requirement_content=requirement_content or "(无关联需求)",
+                    test_points=json.dumps(test_points or [], ensure_ascii=False, indent=2),
                 ),
             },
         ],
