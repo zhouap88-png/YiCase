@@ -5,6 +5,7 @@ import * as projectsApi from '@/api/projects'
 import * as testCasesApi from '@/api/testCases'
 import * as executionsApi from '@/api/executions'
 import * as autoApi from '@/api/interfaceAutomation'
+import * as jobsApi from '@/api/jobs'
 import { setHeaderCrumbs } from '@/composables/appHeader'
 
 const props = defineProps<{ projectId: string }>()
@@ -163,6 +164,24 @@ async function batchReview(status: 'approved' | 'rejected') {
     alert(`已${label} ${result.updated} 条用例`)
   } catch (e: any) {
     alert(e?.response?.data?.detail || e?.message || '评审失败')
+  }
+  selectedIds.value = new Set()
+}
+
+async function batchOptimize() {
+  const ids = Array.from(selectedIds.value)
+  if (!ids.length) return
+  // 从选中的用例提取不重复的 module_id
+  const moduleIds = [...new Set(
+    testCases.value.filter((tc) => selectedIds.value.has(tc.id)).map((tc) => tc.module_id)
+  )]
+  if (!moduleIds.length) return
+  if (!confirm(`将对 ${moduleIds.length} 个模块的用例进行 AI 优化(步骤补全、质量提升),确定?`)) return
+  try {
+    const job = await jobsApi.startSowGeneration(project.value!.id, moduleIds, ['test_case_optimization'])
+    alert(`优化任务已入队(Job #${job.id}),可在 Job 列表查看进度`)
+  } catch (e: any) {
+    alert(e?.response?.data?.detail || e?.message || '优化任务创建失败')
   }
   selectedIds.value = new Set()
 }
@@ -592,6 +611,9 @@ function relTime(iso: string): string {
             </button>
             <button class="flex items-center gap-1.5 text-body-sm text-error hover:opacity-80 transition-colors" @click="batchReview('rejected')">
               <span class="material-symbols-outlined text-[20px]">cancel</span> 打回
+            </button>
+            <button class="flex items-center gap-1.5 text-body-sm text-secondary hover:opacity-80 transition-colors" @click="batchOptimize">
+              <span class="material-symbols-outlined text-[20px]">auto_fix_high</span> 优化
             </button>
             <button class="flex items-center gap-1.5 text-body-sm text-ink hover:text-primary transition-colors" @click="batchExport('csv')">
               <span class="material-symbols-outlined text-[20px]">download</span> CSV

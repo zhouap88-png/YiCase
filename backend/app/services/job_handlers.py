@@ -36,11 +36,10 @@ def handler(job_type: str) -> Callable:
 
 @handler("sow_generation")
 def run_sow_generation(job: Job, ws: Session, report: Callable) -> dict:
-    """按模块逐阶段生成测试点 + 用例,复用 generation_service。
+    """按模块逐阶段生成/优化,复用 generation_service。
 
-    进度粒度:需求点级别(test_points)和批次级别(test_cases),
-    而非模块×阶段级别 — 进度条平滑推进。
-    日志行沿用前端原有文案,直接 append 到 Job.logs。
+    支持 stages: test_points / test_cases / test_case_optimization。
+    进度粒度:需求点级别(test_points)、批次级别(test_cases/optimization)。
     """
     payload = job.payload or {}
     module_ids: list[int] = payload.get("module_ids", [])
@@ -105,7 +104,21 @@ def run_sow_generation(job: Job, ws: Session, report: Callable) -> dict:
                 line += f"(⚠ {len(errs)} 个失败)"
             report(log=line)
 
-    summary = f"完成 · 共生成 {total_cases} 个测试用例"
+        if "test_case_optimization" in stages:
+            report(log=f"▶ 「{name}」优化用例…")
+            res = generation_service.optimize_test_cases_for_module(
+                module_id, ws, job.owner_id, progress_cb=sub
+            )
+            optimized = res.get("cases_optimized", 0)
+            total_cases += optimized
+            errs = res.get("errors") or []
+            total_errors += len(errs)
+            line = f"  ✓ 优化 {optimized}/{res.get('cases_processed', 0)} 个"
+            if errs:
+                line += f"(⚠ {len(errs)} 个批次失败)"
+            report(log=line)
+
+    summary = f"完成 · 共处理 {total_cases} 个用例"
     if total_errors:
         summary += f";{total_errors} 项失败(多为 LLM 调用错误,检查 AI 配置 / one-api 连通)"
     report(log=summary)
@@ -221,3 +234,38 @@ def _all_body_fields(ep) -> list[str]:
     rb = ep.request_body or {}
     schema = rb.get("schema") or {}
     return schema.get("properties") or []
+
+
+@handler("test_case_optimization")
+def run_test_case_optimization(job: Job, ws: Session, report: Callable) -> dict:
+    """按模块优化测试用例(第 4 阶段智能体)。"""
+    payload = job.payload or {}
+    module_ids = payload.get("module_ids", [])
+
+    total_units = len(module_ids)
+    done = [0]
+    total_optimized = 0
+    total_errors = 0
+    report(current=0, total=max(total_units, 1), message="开始优化用例")
+
+    def sub(_cur, _tot, msg):
+        done[0] += 1
+        report(current=done[0], message=msg)
+
+    for module_id in module_ids:
+        module = ws.get(Module, module_id)
+        name = module.name if module else f"#{module_id}"
+        report(log=f"▶ 「{name}」优化用例…")
+        res = generation_service.optimize_test_cases_for_module(module_id, ws, job.owner_id, progress_cb=sub)
+        optimized = res.get("cases_optimized", 0)
+        total_optimized += optimized
+        errs = res.get("errors") or []
+        total_errors += len(errs)
+        cp = res.get("cases_processed", 0); line = f"  ✓ 优化 {optimized}/{cp} 个"
+        if errs: line += f"(⚠ {len(errs)} 个批次失败)"
+        report(log=line)
+
+    summary = f"完成 · 共优化 {total_optimized} 个用例"
+    if total_errors: summary += f";{total_errors} 个批次失败"
+    report(log=summary)
+    return {"cases_optimized": total_optimized, "modules": len(module_ids), "errors": total_errors}

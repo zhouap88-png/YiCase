@@ -241,3 +241,48 @@ def generate_business_scenarios(
             },
         ],
     )
+
+# === 用例优化(第 4 阶段智能体) ===
+
+
+class OptimizedTestCase(BaseModel):
+    id: int = Field(description="原测试用例的 ID")
+    title: str
+    description: str = ""
+    preconditions: str = ""
+    test_steps: list[TestStepDraft]
+    test_data: str = ""
+    priority: str = "P1"
+    design_method: str = ""
+    test_type: str = "functional"
+
+
+class OptimizeTestCasesResponse(BaseModel):
+    optimized_cases: list[OptimizedTestCase]
+
+
+def optimize_test_cases(
+    test_cases: list[dict],
+    model: str | None = None,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    system_prompt: str | None = None,
+) -> OptimizeTestCasesResponse:
+    """第 4 阶段:优化已有的测试用例(步骤补全、质量提升)。"""
+    from app.prompts import TEST_CASE_BATCH_OPTIMIZE_USER, TEST_CASE_OPTIMIZER_SYSTEM
+
+    llm = _get_llm(base_url, api_key)
+    return llm.chat.completions.create(
+        model=_model(model),
+        response_model=OptimizeTestCasesResponse,
+        messages=[
+            {"role": "system", "content": system_prompt or TEST_CASE_OPTIMIZER_SYSTEM},
+            {
+                "role": "user",
+                "content": render_prompt(
+                    TEST_CASE_BATCH_OPTIMIZE_USER,
+                    test_cases=json.dumps(test_cases, ensure_ascii=False, indent=2),
+                ),
+            },
+        ],
+    )

@@ -291,3 +291,61 @@ def design_test_cases_for_module(
         "test_cases_created": tc_count,
         "errors": errors,
     }
+
+
+def optimize_test_cases_for_module(
+    module_id: int,
+    session: Session,
+    user_id: int,
+    progress_cb = None,
+) -> dict:
+    """第 4 阶段:优化模块下已有的测试用例。"""
+    from app.services.llm_client import optimize_test_cases
+
+    module = _verify_module_access(module_id, session, user_id)
+
+    cases = session.exec(
+        select(TestCase)
+        .join(TestPoint, TestPoint.id == TestCase.test_point_id)
+        .join(RequirementPoint, RequirementPoint.id == TestPoint.requirement_point_id)
+        .where(RequirementPoint.module_id == module_id)
+    ).all()
+
+    if not cases:
+        return {"module_id": module_id, "module_name": module.name, "cases_processed": 0, "cases_optimized": 0, "errors": []}
+
+    cfg = ai_config_service.resolve_task("test_case_optimization", session)
+    BATCH_SIZE = 5
+    total_batches = (len(cases) + BATCH_SIZE - 1) // BATCH_SIZE
+    errors = []
+    optimized_count = 0
+
+    for batch_idx in range(0, len(cases), BATCH_SIZE):
+        batch = cases[batch_idx : batch_idx + BATCH_SIZE]
+        batch_no = batch_idx // BATCH_SIZE + 1
+        batch_input = [{"id": c.id, "title": c.title, "preconditions": c.preconditions or "", "test_steps": c.steps or [], "priority": c.priority, "design_method": c.design_method or ""} for c in batch]
+
+        try:
+            result = _call_with_retry(optimize_test_cases, batch_input, model=cfg.model_name, base_url=cfg.base_url, api_key=cfg.api_key, system_prompt=cfg.system_prompt)
+        except TRANSIENT_ERRORS as exc:
+            errors.append({"batch_start": batch_idx, "error": str(exc)})
+            if progress_cb: progress_cb(batch_no, total_batches, f"优化批次 {batch_no}/{total_batches}")
+            continue
+
+        cases_by_id = {c.id: c for c in batch}
+        for optimized in result.optimized_cases:
+            case = cases_by_id.get(optimized.id)
+            if case is None: continue
+            case.title = optimized.title
+            case.preconditions = optimized.preconditions
+            case.steps = [s.model_dump() for s in optimized.test_steps]
+            case.design_method = optimized.design_method
+            case.priority = optimized.priority
+            case.updated_by = user_id
+            session.add(case)
+            optimized_count += 1
+
+        session.commit()
+        if progress_cb: progress_cb(batch_no, total_batches, f"优化批次 {batch_no}/{total_batches}")
+
+    return {"module_id": module_id, "module_name": module.name, "cases_processed": len(cases), "cases_optimized": optimized_count, "errors": errors}
