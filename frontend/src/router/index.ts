@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { getToken } from '@/api/client'
+import { getToken, setToken } from '@/api/client'
+import { apiClient } from '@/api/client'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -9,6 +10,25 @@ const router = createRouter({
       name: 'login',
       component: () => import('@/views/Login.vue'),
       meta: { public: true },
+    },
+    {
+      path: '/demo',
+      name: 'demo',
+      meta: { public: true },
+      component: () => import('@/views/Login.vue'), // 临时组件,不会实际渲染
+      beforeEnter: async () => {
+        try {
+          const { data } = await apiClient.post('/auth/demo-login')
+          setToken(data.access_token)
+          const { data: projects } = await apiClient.get('/projects')
+          if (projects.length > 0) {
+            return { name: 'workbench', params: { projectId: projects[0].id } }
+          }
+          return { name: 'dashboard' }
+        } catch {
+          return { name: 'login' }
+        }
+      },
     },
     {
       path: '/',

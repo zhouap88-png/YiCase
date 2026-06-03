@@ -83,7 +83,17 @@ async function submit() {
         </button>
       </form>
 
-      <p class="mt-stack-md text-center text-xs text-gray-neutral font-mono">
+      <div class="mt-stack-md text-center">
+        <router-link
+          to="/demo"
+          class="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"
+        >
+          <span class="material-symbols-outlined text-[16px]">rocket_launch</span>
+          一键体验(演示模式)
+        </router-link>
+      </div>
+
+      <p class="mt-stack-sm text-center text-xs text-gray-neutral font-mono">
         TestFlow · rebuild in progress
       </p>
     </div>

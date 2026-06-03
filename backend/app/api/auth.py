@@ -56,3 +56,12 @@ def login(
 @router.get("/me", response_model=UserPublic, summary="获取当前登录用户")
 def me(current_user: CurrentUser) -> User:
     return current_user
+
+
+@router.post("/demo-login", response_model=Token, summary="演示模式自动登录(alice)")
+def demo_login(session: SessionDep) -> Token:
+    """一键体验:自动以 alice 身份登录。仅当 alice 用户存在时可用。"""
+    user = session.exec(select(User).where(User.username == "alice")).first()
+    if not user:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Demo user not found. Seed data first.")
+    return Token(access_token=create_access_token(user.id))
