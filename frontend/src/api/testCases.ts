@@ -8,6 +8,7 @@ export interface TestCaseListItem {
   status: string    // draft / under_review / approved / rejected
   automation: string  // manual / automated
   design_method: string | null
+  review_comment: string | null
   module_id: number
   module_name: string
   latest_execution_result: string | null  // passed / failed / blocked / skipped / null
@@ -74,4 +75,17 @@ export async function updateTestCase(
 
 export async function deleteTestCase(caseId: number): Promise<void> {
   await apiClient.delete(`/test-cases/${caseId}`)
+}
+
+export async function batchReview(
+  ids: number[],
+  status: 'approved' | 'rejected',
+  reviewComment?: string,
+): Promise<{ updated: number }> {
+  const { data } = await apiClient.post('/test-cases/batch-review', {
+    ids,
+    status,
+    review_comment: reviewComment || null,
+  })
+  return data
 }

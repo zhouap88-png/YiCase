@@ -145,6 +145,28 @@ async function batchDelete() {
   selectedIds.value = new Set()
 }
 
+async function batchReview(status: 'approved' | 'rejected') {
+  const ids = Array.from(selectedIds.value)
+  if (!ids.length) return
+  const label = status === 'approved' ? '通过' : '打回'
+  const comment = prompt(`评审意见(可选,${label} ${ids.length} 条用例):`) || undefined
+  if (comment === undefined) return // 用户点了取消
+  try {
+    const result = await testCasesApi.batchReview(ids, status, comment)
+    // 更新本地状态
+    for (const tc of testCases.value) {
+      if (selectedIds.value.has(tc.id)) {
+        tc.status = status
+        tc.review_comment = comment || null
+      }
+    }
+    alert(`已${label} ${result.updated} 条用例`)
+  } catch (e: any) {
+    alert(e?.response?.data?.detail || e?.message || '评审失败')
+  }
+  selectedIds.value = new Set()
+}
+
 // ── 接口自动化 ──
 const specs = ref<autoApi.InterfaceSpec[]>([])
 const endpoints = ref<autoApi.ApiEndpointListItem[]>([])
@@ -564,6 +586,12 @@ function relTime(iso: string): string {
             <span class="h-4 w-px bg-slate-200"></span>
             <button class="flex items-center gap-1.5 text-body-sm text-ink hover:text-primary transition-colors" @click="batchExecute">
               <span class="material-symbols-outlined text-[20px]">play_arrow</span> 执行
+            </button>
+            <button class="flex items-center gap-1.5 text-body-sm text-success hover:opacity-80 transition-colors" @click="batchReview('approved')">
+              <span class="material-symbols-outlined text-[20px]">check_circle</span> 通过
+            </button>
+            <button class="flex items-center gap-1.5 text-body-sm text-error hover:opacity-80 transition-colors" @click="batchReview('rejected')">
+              <span class="material-symbols-outlined text-[20px]">cancel</span> 打回
             </button>
             <button class="flex items-center gap-1.5 text-body-sm text-ink hover:text-primary transition-colors" @click="batchExport('csv')">
               <span class="material-symbols-outlined text-[20px]">download</span> CSV

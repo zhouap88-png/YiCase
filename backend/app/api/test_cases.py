@@ -15,7 +15,7 @@ from app.models.project import Project
 from app.models.requirement import RequirementPoint
 from app.models.test_case import TestCase, TestCaseExecution
 from app.models.test_point import TestPoint
-from app.schemas.test_case import TestCaseListItem, TestCasePublic, TestCaseUpdate
+from app.schemas.test_case import BatchReviewRequest, TestCaseListItem, TestCasePublic, TestCaseUpdate
 
 router = APIRouter(tags=["test-cases"])
 
@@ -123,6 +123,7 @@ def list_project_test_cases(
                 status=case.status,
                 automation=case.automation,
                 design_method=case.design_method,
+                review_comment=case.review_comment,
                 module_id=mod_id,
                 module_name=mod_name,
                 latest_execution_result=exec_result,
@@ -163,6 +164,41 @@ def delete_test_case(case_id: int, session: SessionDep, user: CurrentUser) -> No
     case = _verify_case_access(case_id, session, user.id)
     session.delete(case)
     session.commit()
+
+
+@router.post("/test-cases/batch-review")
+def batch_review(
+    payload: BatchReviewRequest,
+    session: SessionDep,
+    user: CurrentUser,
+) -> dict:
+    """批量评审:approve 或 reject 多条用例。"""
+    if payload.status not in ("approved", "rejected"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "status must be 'approved' or 'rejected'")
+    if not payload.ids:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "ids cannot be empty")
+
+    count = 0
+    for case_id in payload.ids:
+        case = session.get(TestCase, case_id)
+        if case is None:
+            continue
+        # 校验所有权
+        tp = session.get(TestPoint, case.test_point_id)
+        rp = session.get(RequirementPoint, tp.requirement_point_id) if tp else None
+        module = session.get(Module, rp.module_id) if rp else None
+        project = session.get(Project, module.project_id) if module else None
+        if not project or project.owner_id != user.id:
+            continue
+
+        case.status = payload.status
+        case.review_comment = payload.review_comment
+        case.updated_by = user.id
+        session.add(case)
+        count += 1
+
+    session.commit()
+    return {"updated": count}
 
 
 def _collect_export_rows(project_id: int, session: Session, module_id: int | None = None):

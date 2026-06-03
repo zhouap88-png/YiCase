@@ -40,6 +40,9 @@ class TestCase(SQLModel, table=True):
     # manual / automated
     automation: str = Field(default="manual", max_length=16)
     source: str = Field(default="manual", max_length=32)
+    review_comment: str | None = Field(
+        default=None, sa_column=Column(Text, nullable=True)
+    )
 
     created_by: int = Field(
         sa_column=Column(Integer, ForeignKey("users.id"), nullable=False)

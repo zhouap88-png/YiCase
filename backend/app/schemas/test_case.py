@@ -15,6 +15,7 @@ class TestCaseUpdate(SQLModel):
     test_category: str | None = None
     status: str | None = None
     automation: str | None = None
+    review_comment: str | None = None
 
 
 class TestCasePublic(SQLModel):
@@ -30,6 +31,7 @@ class TestCasePublic(SQLModel):
     status: str
     automation: str
     source: str
+    review_comment: str | None
     test_point_id: int
     created_at: datetime
     updated_at: datetime
@@ -45,6 +47,7 @@ class TestCaseListItem(SQLModel):
     status: str
     automation: str
     design_method: str | None
+    review_comment: str | None
 
     module_id: int
     module_name: str
@@ -54,3 +57,10 @@ class TestCaseListItem(SQLModel):
     latest_executed_at: datetime | None
 
     updated_at: datetime
+
+
+class BatchReviewRequest(SQLModel):
+    """批量评审请求。"""
+    ids: list[int]
+    status: str  # approved / rejected
+    review_comment: str | None = None
