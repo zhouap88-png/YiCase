@@ -1,8 +1,9 @@
-"""接口自动化 API: Swagger 上传 + 端点解析 + M2 匹配 + M3 场景。"""
+"""接口自动化 API: Swagger 上传 + 端点解析 + M2 匹配 + M3 场景 + M4 导出。"""
 import json
 
 import yaml
-from fastapi import APIRouter, HTTPException, UploadFile, status
+from fastapi import APIRouter, HTTPException, Query, UploadFile, status
+from fastapi.responses import StreamingResponse
 from sqlmodel import Session, select
 
 from app.core.dependencies import CurrentUser, SessionDep
@@ -416,3 +417,59 @@ def delete_scenario(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Scenario not found")
     session.delete(scenario)
     session.commit()
+
+
+# === M4: 脚本渲染 + 导出 ===
+
+
+@router.get("/projects/{project_id}/scenarios/export")
+def export_scripts(
+    project_id: int,
+    session: SessionDep,
+    user: CurrentUser,
+    format: str = Query("all", pattern="^(all|pytest|postman|java)$"),
+) -> StreamingResponse:
+    """把场景 IR 渲染成可执行脚本并打包成 ZIP 下载。"""
+    from app.services.script_renderer import render_and_zip
+
+    project = _verify_project(project_id, session, user.id)
+
+    scenarios = session.exec(
+        select(AutomationScenario).where(AutomationScenario.project_id == project_id)
+    ).all()
+    if not scenarios:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No scenarios found. Generate them first.")
+
+    # 查端点 base_url
+    first_ep = session.exec(
+        select(ApiEndpoint).where(ApiEndpoint.project_id == project_id)
+    ).first()
+    spec = session.get(InterfaceSpec, first_ep.spec_id) if first_ep else None
+    base_url = spec.base_url if spec and spec.base_url else "http://localhost:8000"
+
+    # 序列化场景
+    scenario_dicts = []
+    for s in scenarios:
+        ep = session.get(ApiEndpoint, s.endpoint_id)
+        scenario_dicts.append({
+            "name": s.name,
+            "description": s.description or "",
+            "priority": s.priority,
+            "scenario_type": s.scenario_type,
+            "input": {
+                **s.input,
+                "_method": ep.method if ep else "GET",
+                "_path": ep.path if ep else "/",
+            },
+            "assertions": s.assertions,
+        })
+
+    formats = ["pytest", "postman", "java"] if format == "all" else [format]
+    zip_bytes = render_and_zip(scenario_dicts, project.name, base_url, formats)
+
+    import io
+    return StreamingResponse(
+        io.BytesIO(zip_bytes),
+        media_type="application/zip",
+        headers={"Content-Disposition": f"attachment; filename={project.name}-api-tests.zip"},
+    )

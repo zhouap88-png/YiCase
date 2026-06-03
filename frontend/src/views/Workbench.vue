@@ -231,6 +231,15 @@ async function onDeleteScenario(scenarioId: number) {
   scenarios.value = scenarios.value.filter((s) => s.id !== scenarioId)
 }
 
+async function onExportScripts() {
+  if (!pid.value) return
+  try {
+    await autoApi.exportScripts(pid.value)
+  } catch (e: any) {
+    alert(e?.message || '导出失败')
+  }
+}
+
 async function onSwaggerUpload(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0]
   if (!file) return
@@ -650,6 +659,13 @@ function relTime(iso: string): string {
                 >
                   <span class="material-symbols-outlined text-[18px]" :class="scenarioLoading ? 'animate-spin' : ''">{{ scenarioLoading ? 'progress_activity' : 'science' }}</span>
                   {{ scenarioLoading ? '生成中…' : '生成测试场景' }}
+                </button>
+                <button
+                  v-if="scenarios.length"
+                  class="inline-flex items-center gap-2 border border-success text-success px-4 py-2 font-label-caps text-label-caps rounded-lg hover:bg-green-50 transition active:scale-95"
+                  @click="onExportScripts"
+                >
+                  <span class="material-symbols-outlined text-[18px]">download</span> 导出脚本
                 </button>
                 <label
                   class="inline-flex items-center gap-2 bg-primary text-on-primary px-4 py-2 font-label-caps text-label-caps rounded-lg hover:shadow-lg transition cursor-pointer active:scale-95"

@@ -167,3 +167,22 @@ export async function listScenarios(
 export async function deleteScenario(scenarioId: number): Promise<void> {
   await apiClient.delete(`/scenarios/${scenarioId}`)
 }
+
+// M4: 导出脚本
+export async function exportScripts(
+  projectId: number,
+  format: 'all' | 'pytest' | 'postman' | 'java' = 'all',
+): Promise<void> {
+  const token = localStorage.getItem('testflow.token')
+  const res = await fetch(`/api/projects/${projectId}/scenarios/export?format=${format}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('导出失败')
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `api-tests.zip`
+  a.click()
+  URL.revokeObjectURL(url)
+}
