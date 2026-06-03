@@ -325,17 +325,81 @@ def _rows_to_xlsx(rows) -> StreamingResponse:
     )
 
 
+def _rows_to_pdf(rows, project_name: str) -> StreamingResponse:
+    """生成可打印 HTML,浏览器端 Ctrl+P 存 PDF(天然支持中文,无需嵌入字体)。"""
+    from collections import OrderedDict
+
+    grouped: OrderedDict[str, list] = OrderedDict()
+    for case, mod_name, exec_result in rows:
+        grouped.setdefault(mod_name or "Unknown", []).append((case, exec_result))
+
+    modules_html = []
+    for mod_name, cases in grouped.items():
+        rows_html = []
+        for case, exec_result in cases:
+            steps_html = ""
+            if case.steps:
+                parts = []
+                for s in case.steps:
+                    parts.append(f"<li><b>{s.get('action','')}</b> → {s.get('expected','')}</li>")
+                steps_html = f"<ol>{''.join(parts)}</ol>"
+            rows_html.append(
+                f"<tr>"
+                f"<td class='code'>{case.code}</td>"
+                f"<td>{case.title}</td>"
+                f"<td>{case.priority}</td>"
+                f"<td>{case.status}</td>"
+                f"<td class='pre'>{case.preconditions or '—'}</td>"
+                f"<td>{steps_html or '—'}</td>"
+                f"<td>{exec_result or '—'}</td>"
+                f"</tr>"
+            )
+        modules_html.append(
+            f"<h2>{mod_name} ({len(cases)} 条)</h2>"
+            f"<table><thead><tr>"
+            f"<th>编号</th><th>标题</th><th>优先级</th><th>状态</th><th>前置条件</th><th>步骤</th><th>执行结果</th>"
+            f"</tr></thead><tbody>{''.join(rows_html)}</tbody></table>"
+        )
+
+    html = f"""<!DOCTYPE html><html><head><meta charset="utf-8">
+<title>{project_name} — 测试用例</title>
+<style>
+  body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; padding: 24px; color: #1a1a1a; }}
+  h1 {{ font-size: 20px; border-bottom: 2px solid #333; padding-bottom: 8px; }}
+  h2 {{ font-size: 16px; margin-top: 28px; background: #f0f4f8; padding: 8px 12px; }}
+  table {{ width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 12px; }}
+  th, td {{ border: 1px solid #ddd; padding: 6px 8px; text-align: left; vertical-align: top; }}
+  th {{ background: #f8f8f8; font-weight: 600; }}
+  .code {{ font-family: monospace; white-space: nowrap; }}
+  .pre {{ white-space: pre-wrap; font-size: 11px; }}
+  ol {{ margin: 0; padding-left: 18px; }}
+  @media print {{ body {{ padding: 0; }} h2 {{ page-break-after: avoid; }} tr {{ page-break-inside: avoid; }} }}
+</style></head><body>
+<h1>{project_name} — 测试用例 ({len(rows)} 条)</h1>
+{''.join(modules_html)}
+<p style="font-size:11px;color:#888;margin-top:32px;">由 TestFlow 自动生成 · Ctrl+P 可存为 PDF</p>
+</body></html>"""
+
+    return StreamingResponse(
+        iter([html]),
+        media_type="text/html; charset=utf-8",
+        headers={"Content-Disposition": f"inline; filename={project_name}-test-cases.html"},
+    )
+
+
 @router.get("/projects/{project_id}/test-cases/export")
 def export_test_cases(
     project_id: int,
     session: SessionDep,
     user: CurrentUser,
-    format: str = Query("csv", pattern="^(csv|xlsx)$"),
+    format: str = Query("csv", pattern="^(csv|xlsx|pdf)$"),
     module_id: int | None = None,
 ) -> StreamingResponse:
     """导出测试用例(完整字段:含步骤/前置条件/预期结果)。"""
-    _verify_project_access(project_id, session, user.id)
+    project = _verify_project_access(project_id, session, user.id)
     rows = _collect_export_rows(project_id, session, module_id)
     if format == "xlsx":
         return _rows_to_xlsx(rows)
+    if format == "pdf":
+        return _rows_to_pdf(rows, project.name)
     return _rows_to_csv(rows)

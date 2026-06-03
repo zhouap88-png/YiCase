@@ -35,7 +35,46 @@ onMounted(async () => {
   } catch {
     /* 列表拉取失败不阻塞新建流程 */
   }
+  restoreWizardState()
 })
+
+// ── 向导进度持久化(存 localStorage,刷新不丢) ──
+const WIZARD_KEY = 'testflow.wizard'
+
+function saveWizardState() {
+  const state = {
+    step: step.value,
+    project: project.value,
+    sowFile: sowFile.value,
+    chapters: chapters.value,
+    totalPoints: totalPoints.value,
+    selectedChapters: Array.from(selectedChapters.value),
+    confirmed: confirmed.value,
+    selectedModules: Array.from(selectedModules.value),
+  }
+  try { localStorage.setItem(WIZARD_KEY, JSON.stringify(state)) } catch { /* quota */ }
+}
+
+function restoreWizardState() {
+  try {
+    const raw = localStorage.getItem(WIZARD_KEY)
+    if (!raw) return
+    const s = JSON.parse(raw)
+    if (!s.step || s.step < 2) return
+    step.value = s.step
+    project.value = s.project
+    sowFile.value = s.sowFile
+    chapters.value = s.chapters || []
+    totalPoints.value = s.totalPoints || 0
+    selectedChapters.value = new Set(s.selectedChapters || [])
+    confirmed.value = s.confirmed || []
+    selectedModules.value = new Set(s.selectedModules || [])
+  } catch { /* corrupted */ }
+}
+
+function clearWizardState() {
+  try { localStorage.removeItem(WIZARD_KEY) } catch { /* ignore */ }
+}
 
 // 流程态
 const busy = ref(false)
@@ -101,6 +140,7 @@ async function startUpload() {
     totalPoints.value = res.total_points
     selectedChapters.value = new Set(chapters.value.map((_, i) => i))
     step.value = 2
+    saveWizardState()
   } catch (e: any) {
     errorMsg.value = e?.response?.data?.detail || e?.message || '上传/解析失败'
   } finally {
@@ -118,6 +158,7 @@ async function confirmAnalysis() {
     confirmed.value = await sowApi.confirmChapters(sowFile.value.id, picked)
     selectedModules.value = new Set(confirmed.value.map((c) => c.module_id))
     step.value = 3
+    saveWizardState()
   } catch (e: any) {
     errorMsg.value = e?.response?.data?.detail || e?.message || '确认失败'
   } finally {
@@ -185,6 +226,7 @@ async function pollJob() {
 onBeforeUnmount(stopPolling)
 
 function goWorkbench() {
+  clearWizardState()
   if (project.value) router.push(`/projects/${project.value.id}/cases`)
 }
 

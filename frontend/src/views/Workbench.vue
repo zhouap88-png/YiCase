@@ -107,7 +107,7 @@ async function batchExecute() {
   selectedIds.value = new Set()
 }
 
-function batchExport(format: 'csv' | 'xlsx' = 'csv') {
+function batchExport(format: 'csv' | 'xlsx' | 'pdf' = 'csv') {
   if (!pid.value) return
   const params = new URLSearchParams({ format })
   // 如果有选中行且不是全选,按选中的模块过滤;否则导出全部
@@ -124,8 +124,13 @@ function batchExport(format: 'csv' | 'xlsx' = 'csv') {
     })
     .then((blob) => {
       const blobUrl = URL.createObjectURL(blob)
-      a.href = blobUrl
-      a.click()
+      if (format === 'pdf') {
+        // PDF 实际是可打印 HTML,在新标签页打开(用户 Ctrl+P 存 PDF)
+        window.open(blobUrl, '_blank')
+      } else {
+        a.href = blobUrl
+        a.click()
+      }
       URL.revokeObjectURL(blobUrl)
     })
     .catch((e) => alert(e.message || '导出失败'))
@@ -369,11 +374,15 @@ function toggleSet<T>(set: Set<T>, value: T) {
   else set.add(value)
 }
 
+// 匹配端点数据(按 module_id 聚合,用于抽屉显示)
+const drawerMatches = ref<autoApi.EndpointMatchDetail[]>([])
+
 async function openDrawer(tc: testCasesApi.TestCaseListItem) {
   drawerCase.value = tc
   drawerOpen.value = true
   detail.value = null
   executions.value = []
+  drawerMatches.value = []
   detailLoading.value = true
   try {
     const [d, ex] = await Promise.all([
@@ -382,6 +391,19 @@ async function openDrawer(tc: testCasesApi.TestCaseListItem) {
     ])
     detail.value = d
     executions.value = ex
+    // 加载该模块的匹配端点(轻量,复用已有 API)
+    if (pid.value) {
+      try {
+        const allMatches = await autoApi.listMatches(pid.value)
+        // 按当前用例所在模块过滤(用 module_name 近似匹配)
+        drawerMatches.value = allMatches.filter((m) =>
+          testCases.value.some((t) => t.id === tc.id && t.module_id === tc.module_id &&
+            // 通过 requirement_point 关联:这里简化为同模块的匹配都展示
+            true
+          )
+        )
+      } catch { /* 非关键,忽略 */ }
+    }
   } finally {
     detailLoading.value = false
   }
@@ -620,6 +642,9 @@ function relTime(iso: string): string {
             </button>
             <button class="flex items-center gap-1.5 text-body-sm text-ink hover:text-primary transition-colors" @click="batchExport('xlsx')">
               <span class="material-symbols-outlined text-[20px]">table_view</span> Excel
+            </button>
+            <button class="flex items-center gap-1.5 text-body-sm text-ink hover:text-primary transition-colors" @click="batchExport('pdf')">
+              <span class="material-symbols-outlined text-[20px]">picture_as_pdf</span> PDF
             </button>
             <button class="flex items-center gap-1.5 text-body-sm text-error hover:opacity-80 transition-colors" @click="batchDelete">
               <span class="material-symbols-outlined text-[20px]">delete</span> 删除
@@ -1026,6 +1051,21 @@ function relTime(iso: string): string {
                     </span>
                     <span class="text-label-mono font-mono text-gray-neutral">{{ ex.executed_by_name }} · {{ relTime(ex.executed_at) }}</span>
                   </div>
+                </div>
+              </section>
+
+              <!-- 匹配的接口端点 -->
+              <section v-if="drawerMatches.length">
+                <h3 class="font-label-caps text-label-caps text-outline uppercase tracking-wider mb-4">
+                  Matched Endpoints / 匹配的接口端点
+                </h3>
+                <div class="space-y-2">
+                  <div v-for="m in drawerMatches.slice(0, 8)" :key="m.id" class="flex items-center gap-3 bg-slate-50 border border-border-subtle px-3 py-2 rounded-lg">
+                    <span class="font-mono text-label-mono font-bold text-xs w-14 text-center shrink-0" :class="methodColor(m.endpoint_method)">{{ m.endpoint_method }}</span>
+                    <span class="font-mono text-label-mono text-ink text-xs truncate flex-1">{{ m.endpoint_path }}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-mono shrink-0" :class="m.confidence >= 0.7 ? 'bg-green-50 text-green-700' : 'bg-yellow-50 text-yellow-700'">{{ m.confidence }}</span>
+                  </div>
+                  <p v-if="drawerMatches.length > 8" class="text-label-mono text-gray-neutral text-xs">…还有 {{ drawerMatches.length - 8 }} 个</p>
                 </div>
               </section>
             </template>

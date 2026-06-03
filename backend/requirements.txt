@@ -33,6 +33,9 @@ PyYAML==6.0.2
 # Excel 导出
 openpyxl==3.1.5
 
+# PDF 导出
+fpdf2==2.8.3
+
 # 工具
 httpx==0.27.2
 tenacity==9.0.0
