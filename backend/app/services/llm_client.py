@@ -3,7 +3,7 @@
 用 instructor 让 LLM 输出直接走 Pydantic 校验,替代旧版手写 JSON 修复。
 """
 import json
-from typing import Literal
+from typing import Any, Literal
 
 import instructor
 from openai import OpenAI
@@ -84,7 +84,8 @@ class ScenarioAssertion(BaseModel):
     type: str = Field(description="断言类型:status_code / field_value / field_exists / response_time")
     field: str = ""
     operator: str = ""
-    expected: str | int | float | bool | None = None
+    # 用 Any 而非窄类型——LLM 有时返回 list/dict 等复杂值,严格校验会导致 3 次重试全挂
+    expected: Any = None
 
 
 class FlowStep(BaseModel):
