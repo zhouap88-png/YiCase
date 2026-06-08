@@ -202,6 +202,10 @@ cd backend && uvicorn app.main:app --reload --port 9000
 cd frontend && npm run dev
 ```
 
+## 联系方式
+
+微信: **KingSSS7** — 欢迎交流、反馈 Bug、讨论需求。
+
 ---
 
 ## 协议
