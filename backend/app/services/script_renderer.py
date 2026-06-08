@@ -18,7 +18,7 @@ def _render_pytest(scenarios: list[dict], project_name: str, base_url: str) -> s
     lines = [
         '"""自动生成的接口测试 — pytest + httpx',
         f'项目: {project_name}',
-        '生成工具: TestFlow',
+        '生成工具: YiCase',
         '"""',
         'import pytest',
         'import httpx',
@@ -152,7 +152,7 @@ def _render_postman(scenarios: list[dict], project_name: str, base_url: str) -> 
     return {
         "info": {
             "name": f"{project_name} — 接口测试",
-            "description": f"由 TestFlow 自动生成的 Postman 集合\n项目: {project_name}",
+            "description": f"由 YiCase 自动生成的 Postman 集合\n项目: {project_name}",
             "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
         },
         "item": items,
@@ -180,7 +180,7 @@ def _render_java(scenarios: list[dict], project_name: str, base_url: str) -> str
     """渲染 Java + RestAssured 测试文件。"""
     class_name = _to_pascal(project_name) + "ApiTest"
     lines = [
-        f"package com.testflow.{_to_snake(project_name)};",
+        f"package com.yicase.{_to_snake(project_name)};",
         "",
         "import io.restassured.RestAssured;",
         "import io.restassured.http.ContentType;",
@@ -192,7 +192,7 @@ def _render_java(scenarios: list[dict], project_name: str, base_url: str) -> str
         f"/**",
         f" * 自动生成的接口测试 — RestAssured",
         f" * 项目: {project_name}",
-        f" * 生成工具: TestFlow",
+        f" * 生成工具: YiCase",
         f" */",
         f"public class {class_name} {{",
         "",
@@ -273,7 +273,7 @@ def render_and_zip(
         zf.writestr("README.md", readme)
 
         # 配置模板
-        config = f"""# TestFlow 自动生成 — 配置模板
+        config = f"""# YiCase 自动生成 — 配置模板
 # 复制为 config.py 并填入实际值
 
 BASE_URL = "{base_url}"
@@ -303,7 +303,7 @@ API_KEY = "your-api-key-here"
         if "java" in formats:
             pkg = _to_snake(project_name)
             zf.writestr(
-                f"src/test/java/com/testflow/{pkg}/{_to_pascal(project_name)}ApiTest.java",
+                f"src/test/java/com/yicase/{pkg}/{_to_pascal(project_name)}ApiTest.java",
                 _render_java(scenarios, project_name, base_url),
             )
             zf.writestr("pom.xml", _render_pom(project_name))
@@ -315,7 +315,7 @@ def _render_readme(project_name: str, base_url: str, scenario_count: int, format
     lines = [
         f"# {project_name} — 接口自动化测试",
         "",
-        f"由 **TestFlow** 自动生成,共 {scenario_count} 个测试场景。",
+        f"由 **YiCase** 自动生成,共 {scenario_count} 个测试场景。",
         "",
         "## 快速开始",
         "",
@@ -366,7 +366,7 @@ def _render_pom(project_name: str) -> str:
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
-    <groupId>com.testflow</groupId>
+    <groupId>com.yicase</groupId>
     <artifactId>{artifact}</artifactId>
     <version>1.0-SNAPSHOT</version>
     <properties>

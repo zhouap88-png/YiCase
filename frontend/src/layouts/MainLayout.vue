@@ -46,7 +46,7 @@ const PAGE_TITLE: Record<string, string> = {
   'sow-upload': '上传分析',
   'ai-settings': 'AI 配置',
 }
-const pageTitle = computed(() => PAGE_TITLE[route.name as string] || 'TestFlow')
+const pageTitle = computed(() => PAGE_TITLE[route.name as string] || 'YiCase')
 const currentName = computed(() => route.name as string)
 </script>
 
@@ -55,7 +55,7 @@ const currentName = computed(() => route.name as string)
     <!-- 左侧固定 App 导航栏 -->
     <aside class="fixed left-0 top-0 h-full w-72 flex flex-col p-gutter bg-white border-r border-border-subtle z-50">
       <RouterLink to="/" class="mb-stack-xl block">
-        <h1 class="font-headline-md text-headline-md text-ink mb-1">TestFlow</h1>
+        <h1 class="font-headline-md text-headline-md text-ink mb-1">YiCase</h1>
         <p class="font-mono text-label-mono text-outline tracking-wide">AI 文档分析</p>
       </RouterLink>
 

@@ -36,7 +36,7 @@ async function submit() {
     <div class="w-full max-w-sm">
       <div class="text-center mb-stack-xl">
         <h1 class="font-display text-[40px] font-bold tracking-tight text-on-surface">
-          TestFlow
+          YiCase
         </h1>
         <p class="mt-2 text-sm text-on-surface-variant">
           AI 驱动的测试用例生成与管理平台
@@ -94,7 +94,7 @@ async function submit() {
       </div>
 
       <p class="mt-stack-sm text-center text-xs text-gray-neutral font-mono">
-        TestFlow · rebuild in progress
+        YiCase · rebuild in progress
       </p>
     </div>
   </div>

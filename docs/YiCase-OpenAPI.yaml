@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
-  title: TestFlow API
+  title: YiCase API
   description: |
-    TestFlow — AI 驱动的测试用例管理平台。
+    YiCase — AI 驱动的测试用例管理平台。
 
     核心能力：
     - SOW 文档上传 → AI 解析章节 → 确认 → 异步生成测试点和测试用例
@@ -14,7 +14,7 @@ info:
     所有接口（除 /auth/register 和 /auth/login）需要 JWT Bearer Token。
   version: 2.0.0
   contact:
-    name: TestFlow Team
+    name: YiCase Team
 
 servers:
   - url: http://localhost:9087/api

@@ -377,7 +377,7 @@ def _rows_to_pdf(rows, project_name: str) -> StreamingResponse:
 </style></head><body>
 <h1>{project_name} — 测试用例 ({len(rows)} 条)</h1>
 {''.join(modules_html)}
-<p style="font-size:11px;color:#888;margin-top:32px;">由 TestFlow 自动生成 · Ctrl+P 可存为 PDF</p>
+<p style="font-size:11px;color:#888;margin-top:32px;">由 YiCase 自动生成 · Ctrl+P 可存为 PDF</p>
 </body></html>"""
 
     return StreamingResponse(

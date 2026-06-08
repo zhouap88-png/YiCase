@@ -67,9 +67,9 @@ onMounted(async () => {
     <section class="flex flex-col md:flex-row md:items-end justify-between gap-6">
       <div>
         <h2 class="font-headline-xl text-headline-xl text-ink mb-2">
-          {{ greeting() }}好,{{ auth.user?.full_name || auth.user?.username || 'TestFlow' }}
+          {{ greeting() }}好,{{ auth.user?.full_name || auth.user?.username || 'YiCase' }}
         </h2>
-        <p class="font-body-lg text-body-lg text-outline">欢迎回到 TestFlow 智能分析中心。</p>
+        <p class="font-body-lg text-body-lg text-outline">欢迎回到 YiCase 智能分析中心。</p>
       </div>
       <div
         class="bg-primary-container text-on-primary-container px-inset-card py-6 shadow-sm border border-primary/10 flex flex-col items-center justify-center min-w-[300px]"
@@ -156,7 +156,7 @@ onMounted(async () => {
           <div class="relative z-10">
             <h3 class="font-headline-md text-headline-md mb-2">开始新分析</h3>
             <p class="font-body-sm text-body-sm opacity-70 mb-6">
-              上传您的工作说明书 (SOW),让 TestFlow 在几秒钟内提取需求并构建测试矩阵。
+              上传您的工作说明书 (SOW),让 YiCase 在几秒钟内提取需求并构建测试矩阵。
             </p>
             <RouterLink
               to="/sow/upload"

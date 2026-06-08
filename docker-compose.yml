@@ -1,25 +1,25 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: testflow-postgres
+    container_name: yicase-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: testflow
-      POSTGRES_USER: testflow
+      POSTGRES_DB: yicase
+      POSTGRES_USER: yicase
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U testflow -d testflow"]
+      test: ["CMD-SHELL", "pg_isready -U yicase -d yicase"]
       interval: 5s
       timeout: 5s
       retries: 10
     networks:
-      - testflow
+      - yicase
 
   redis:
     image: redis:7-alpine
-    container_name: testflow-redis
+    container_name: yicase-redis
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -27,13 +27,13 @@ services:
       timeout: 3s
       retries: 10
     networks:
-      - testflow
+      - yicase
 
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: testflow-backend
+    container_name: yicase-backend
     restart: unless-stopped
     ports:
       - "9087:9000"
@@ -52,13 +52,13 @@ services:
       timeout: 5s
       retries: 3
     networks:
-      - testflow
+      - yicase
 
   worker:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: testflow-worker
+    container_name: yicase-worker
     restart: unless-stopped
     command: ["python", "-m", "app.worker"]
     volumes:
@@ -71,24 +71,24 @@ services:
       redis:
         condition: service_healthy
     networks:
-      - testflow
+      - yicase
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: testflow-frontend
+    container_name: yicase-frontend
     restart: unless-stopped
     ports:
       - "4280:80"
     depends_on:
       - backend
     networks:
-      - testflow
+      - yicase
 
 volumes:
   postgres_data:
 
 networks:
-  testflow:
+  yicase:
     driver: bridge

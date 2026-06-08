@@ -1,4 +1,4 @@
-"""TestFlow 后端入口。
+"""YiCase 后端入口。
 
 启动时:1) alembic upgrade head  2) 若无用户则自动灌入演示数据。
 Alembic 保证:新安装→建全部表;升级→只 ALTER 变化的列;重复执行→幂等。
@@ -48,7 +48,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="TestFlow API",
+    title="YiCase API",
     version="2.0.0-rebuild",
     description="AI 驱动的测试用例生成与管理平台。",
     lifespan=lifespan,
@@ -64,4 +64,4 @@ def health() -> dict[str, str]:
 
 @app.get("/")
 def root() -> dict[str, str]:
-    return {"message": "TestFlow API · rebuild in progress"}
+    return {"message": "YiCase API · rebuild in progress"}

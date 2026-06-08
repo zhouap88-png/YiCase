@@ -1,4 +1,4 @@
-# TestFlow
+# YiCase
 
 **AI 驱动的测试资产平台 —— 从需求文档到可执行用例,从接口契约到自动化脚本。**
 
@@ -27,7 +27,7 @@ Swagger ─[程序]→ 端点 ─[规则]→ 需求点 ─[程序+AI]→ 场景 
 
 ## 为什么不用其他工具
 
-| | TestFlow | 传统测试平台 | 纯 AI 工具 |
+| | YiCase | 传统测试平台 | 纯 AI 工具 |
 |---|---|---|---|
 | 需求→用例 | ✅ AI 自动拆,人只评审 | ❌ 手写 | ✅ 但无法规约束 |
 | 接口→脚本 | ✅ 契约层零 token + AI 业务层 | ❌ 手写 | ❌ 每次重跑 |
@@ -123,7 +123,7 @@ docker compose up -d
 
 ```bash
 POSTGRES_PASSWORD=your-secure-password
-DATABASE_URL=postgresql+psycopg2://testflow:your-secure-password@postgres:5432/testflow
+DATABASE_URL=postgresql+psycopg2://yicase:your-secure-password@postgres:5432/yicase
 REDIS_URL=redis://redis:6379/0
 SECRET_KEY=your-random-secret-key        # JWT 签名密钥
 
@@ -160,7 +160,7 @@ docker compose up -d backend frontend worker
 ```nginx
 server {
     listen 443 ssl;
-    server_name testflow.example.com;
+    server_name yicase.example.com;
     ssl_certificate     /path/to/cert.pem;
     ssl_certificate_key /path/to/key.pem;
 

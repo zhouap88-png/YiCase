@@ -10,7 +10,7 @@ from sqlmodel import Session
 from app.config import settings
 from app.models.job import Job
 
-QUEUE_KEY = "testflow:jobs:queue"
+QUEUE_KEY = "yicase:jobs:queue"
 
 
 class JobCanceled(Exception):

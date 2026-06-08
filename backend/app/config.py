@@ -6,7 +6,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
 
     # 数据库
-    database_url: str = "postgresql+psycopg2://testflow:changeme@postgres:5432/testflow"
+    database_url: str = "postgresql+psycopg2://yicase:changeme@postgres:5432/yicase"
 
     # Redis
     redis_url: str = "redis://redis:6379/0"
